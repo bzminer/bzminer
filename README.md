@@ -21,6 +21,7 @@ Join us on Discord: https://discord.gg/NRty3PCVdB
 | `neoxa` (or `kawpow`) | Neoxa | 1% | NVIDIA · AMD · Intel · Apple | A Ravencoin fork built around gaming and in-game reward tokens. |
 | `meowcoin` (or `kawpow`) | Meowcoin | 1% | NVIDIA · AMD · Intel · Apple | A community-run Ravencoin fork with the same asset layer. |
 | `clore` (or `kawpow`) | Clore | 1% | NVIDIA · AMD · Intel · Apple | A Ravencoin fork whose coin pays for time on a GPU-rental marketplace. |
+| `nebhash`, `neb`, `nebhash2`, `nebhash-v2`, `neb_kepler`, `nebhash_kepler`, `neb_tess`, `nebhash_tess` | Neural Engine Byte (NEB) | 1% | NVIDIA · AMD · CPU | Neural Engine Byte (NEB), proof-of-work neural network training over exoplanet light curves. Supports regular mining (Kepler + TESS with optional automatic per-slot OC), Kepler-only (`neb_kepler`), TESS-only (`neb_tess`), and priority switching with Pearl (`start_neb_pearl`). A NEB bech32m address (neb1..., 62 characters). |
 | `nexa` | — | 2% | — | — |
 | `pearl`, `pearlhash` | Pearl | 2% | NVIDIA · AMD · Intel · Apple · CPU | A zk proof-of-work chain: every share is a STARK proof, so it is far heavier per hash than an ordinary algorithm and the hashrate numbers look small. Also mines solo against your own node. Wallet addresses start with 'prl1'. |
 | `quantus` | Quantus | 2% | NVIDIA · AMD · Intel Battlemage · CPU | A post-quantum proof-of-work chain. Its hash is Poseidon2 over the 64-bit Goldilocks field, which is arithmetic rather than memory work, so it runs on the GPU and the CPU alike. Also mines solo against your own node. Wallet addresses start with 'q' and are 49 characters long. |
@@ -76,7 +77,8 @@ nothing else to download and no plugins folder to manage.
 Inside: the binary, a launcher per algorithm (`start_xelis.sh` / `.bat` and so
 on), `start_multi_algo` for mining two at once in one miner (Pearl on the GPUs,
 RandomX on the CPU: `-a pearl,randomx --p1 ... --p2 ...`), `start_pearl_c29` for
-the automatic NVIDIA shared-GPU route using MoneroOcean, `start_proxy_*` /
+the automatic NVIDIA shared-GPU route using MoneroOcean, `start_neb_pearl` for
+automatic NebHash TESS + Pearl GPU switching with per-algorithm OC, `start_proxy_*` /
 `start_worker_*` for a farm on one pool connection (one box holds the pool
 connection with `--proxy_port 4100`, every other rig mines through it with
 `-p bzproxy://<proxy>:4100`, and each rig is a light-blue row in the proxy's
@@ -129,17 +131,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v100.84_docker.tar.gz` below.
+`bzminer_v100.90_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v100.84_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v100.90_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v100.84_docker.tar.gz && cd bzminer_v100.84_docker
-curl -LO .../bzminer_v100.84_linux.tar.gz
+tar xzf bzminer_v100.90_docker.tar.gz && cd bzminer_v100.90_docker
+curl -LO .../bzminer_v100.90_linux.tar.gz
 ./build.sh
 ```
 
@@ -149,7 +151,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v100.84 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v100.90 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -372,6 +374,73 @@ Pools: `stratum+tcp://us.pearl.herominers.com:1200` ·
 Pearl also mines **solo** — point `-p` at your own node's RPC URL instead of a
 pool.
 
+### NebHash — Neural Engine Byte (NEB)
+
+NebHash v2 (`KEP1`) on **NVIDIA CUDA, AMD OpenCL, and CPU** (1% dev fee), with
+embedded mainnet datasets and full CPU verification before share submission.
+NebHash alternates between two network slots with very different hardware
+profiles:
+
+- **Kepler (slot 0):** compute- and cache-bound; benefits from locking NVIDIA
+  memory down (`mem=810`) so more power budget goes to core clocks.
+- **TESS (slot 1):** much higher hashrate and memory-bandwidth-sensitive;
+  benefits from higher memory clocks (`mem=5001` on RTX 30/40 series,
+  `mem=7001` on RTX 50-series Blackwell GDDR7).
+
+#### Which NebHash mode to use
+
+| Mode | Command / Script | When to use it |
+|---|---|---|
+| **Regular NebHash** | `-a nebhash` (`start_nebhash`) | Simplest setup. Mines both Kepler and TESS on one pool; ideal for AMD rigs, CPU, or stock NVIDIA cards. |
+| **Regular + per-slot OC** | `-a nebhash --oc-algo neb_kepler ... --oc-algo neb_tess ...` | **Best for NVIDIA rigs mining NEB full-time.** One pool connection, zero reconnects, zero duplicate VRAM — automatically drops memory to `810` on Kepler and raises it on TESS. |
+| **TESS only** | `-a neb_tess` | Mines only TESS (slot 1) and parks idle during Kepler windows. Use when testing TESS or pairing with an external workload. |
+| **Kepler only** | `-a neb_kepler` | Mines only Kepler (slot 0) and parks idle during TESS windows. Use when dedicating a core-tuned / low-memory rig strictly to Kepler. |
+| **TESS on Pool 1 + Kepler on Pool 2** | `-a neb_tess,neb_kepler --p1 ... --p2 ...` | Mines each slot to a **different pool or wallet** with full VRAM release and automatic per-slot OC on every switch. |
+| **NebHash TESS + Pearl** | `-a neb_tess,pearl` (`start_neb_pearl`) | **Best for maximizing revenue across both coins.** Mines `neb_tess` on Priority 1 whenever TESS is active and automatically mines `pearl` during Kepler windows, keeping both pools connected, releasing 100% of VRAM on each switch (works at full speed even on 8 GB cards), and swapping clocks automatically. |
+
+#### Commands
+
+```bash
+# 1. Regular NebHash (Kepler + TESS on one pool — NVIDIA, AMD, or CPU)
+./bzminer -a nebhash -p stratum+ssl://us-neb.2miners.com:19494 \
+  -w neb1YOUR_NEB_ADDRESS_HERE --worker rig1
+
+# 2. Regular NebHash with automatic per-slot memory clocks (RTX 30/40 series)
+#    On RTX 50-series (Blackwell GDDR7), use mem=7001 for neb_tess instead of mem=5001.
+./bzminer -a nebhash -p stratum+ssl://us-neb.2miners.com:19494 \
+  -w neb1YOUR_NEB_ADDRESS_HERE --worker rig1 \
+  --oc-algo neb_kepler mem=810 --oc-algo neb_tess mem=5001
+
+# 3. TESS only (slot 1; parks during Kepler windows)
+./bzminer -a neb_tess -p stratum+ssl://us-neb.2miners.com:19494 \
+  -w neb1YOUR_NEB_ADDRESS_HERE --worker rig1 --oc-algo neb_tess mem=5001
+
+# 4. Kepler only (slot 0; parks during TESS windows)
+./bzminer -a neb_kepler -p stratum+ssl://us-neb.2miners.com:19494 \
+  -w neb1YOUR_NEB_ADDRESS_HERE --worker rig1 --oc-algo neb_kepler mem=810
+
+# 5. TESS on Pool 1 + Kepler on Pool 2 (separate pools/wallets + per-slot OC)
+./bzminer -a neb_tess,neb_kepler --cpu 0 \
+  --p1 stratum+ssl://us-neb.2miners.com:19494 --w1 neb1YOUR_NEB_ADDRESS_HERE --worker1 rig1 \
+  --p2 stratum+ssl://neb.2miners.com:19494 --w2 neb1YOUR_NEB_ADDRESS_HERE --worker2 rig1 \
+  --oc-algo neb_tess mem=5001 --oc-algo neb_kepler mem=810
+
+# 6. NebHash TESS + Pearl automatic switching (also shipped as start_neb_pearl)
+#    Use mem=7001 on RTX 50-series; omit the NVIDIA --oc-algo mem locks on AMD GPUs.
+#    Replace neb_tess with neb_kepler if you want Kepler + Pearl instead.
+./bzminer -a neb_tess,pearl --cpu 0 \
+  --p1 stratum+ssl://us-neb.2miners.com:19494 --w1 neb1YOUR_NEB_ADDRESS_HERE --worker1 rig1 \
+  --p2 stratum+tcp://us.pearl.herominers.com:1200 --w2 prl1YOUR_PEARL_WALLET_HERE --worker2 rig1 \
+  --oc-algo neb_tess mem=5001 --oc-algo pearl mem=810
+```
+
+Pools: `stratum+ssl://us-neb.2miners.com:19494` ·
+`stratum+ssl://neb.2miners.com:19494` ·
+`stratum+ssl://asia-neb.2miners.com:19494` ·
+`stratum+tcp://us-neb.2miners.com:9494`. Accepted `-a` names: `nebhash`, `neb`,
+`nebhash2`, `nebhash-v2`, `neb_kepler`, `nebhash_kepler`, `neb_tess`,
+`nebhash_tess`.
+
 ### RandomX — Monero
 
 **CPU only.** `-a randomx`, `-a rx/0`, `-a xmr` and `-a monero` all select it.
@@ -446,7 +515,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v100.84**, the version on this page, so they can be
+Both scripts fetch **v100.90**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -455,7 +524,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v100.84"
+export version="v100.90"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -470,7 +539,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v100.84
+version=v100.90
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -965,7 +1034,7 @@ per-device hashrate, shares, pool state, every sensor, and the overclock control
 
 ```bash
 --set http_port=8080            # different port
---set http_address=0.0.0.0      # reachable from the rest of the LAN
+--set http_address=127.0.0.1    # this machine only (the default, 0.0.0.0, is the whole LAN)
 --set http_enabled=false        # off
 ```
 
@@ -2484,7 +2553,7 @@ Settings (set in config.txt, or with --set <path>=<value>):
   auto-update                Signed executable update on launch: off, latest, or a GitHub version tag (e.g. v100.21). CLI: --auto-update
   dmon                       Device-monitor mode: telemetry + web UI only, no mining (CLI: --dmon)
   http_enabled               Serve the monitoring web UI + JSON API (needs the webui plugin; no plugin = no HTTP server)
-  http_address               Web server bind address ("0.0.0.0" allows LAN access)
+  http_address               Web server bind address ("0.0.0.0" = every interface, reachable from the LAN; "127.0.0.1" keeps it on this machine). There is no authentication - anything that can reach the port can change overclocks and stop mining
   http_port                  Web server TCP port
   disable_udp                Stop this rig announcing itself on UDP 4014 and stop it listening for other bzminers. That announce is what fills the web UI's farm view - every instance on the network, their combined hashrate and power, and a link to each one's dashboard. It carries the rig name, web port, version and this rig's totals, and nothing else; turn it off on a network you do not control. CLI: --disable_udp
   proxy_bind                 Address the proxy listener (pools[].proxy_port) binds: "0.0.0.0" for every interface, or one interface's address. Rig-wide - a farm has one network. CLI: --proxy_bind
@@ -2734,8 +2803,8 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
   "dmon": false,
   // Serve the monitoring web UI + JSON API (needs the webui plugin; no plugin = no HTTP server)
   "http_enabled": true,
-  // Web server bind address ("0.0.0.0" allows LAN access)
-  "http_address": "127.0.0.1",
+  // Web server bind address ("0.0.0.0" = every interface, reachable from the LAN; "127.0.0.1" keeps it on this machine). There is no authentication - anything that can reach the port can change overclocks and stop mining
+  "http_address": "0.0.0.0",
   // Web server TCP port
   "http_port": 4014,
   // Stop this rig announcing itself on UDP 4014 and stop it listening for other bzminers. That announce is what fills the web UI's farm view - every instance on the network, their combined hashrate and power, and a link to each one's dashboard. It carries the rig name, web port, version and this rig's totals, and nothing else; turn it off on a network you do not control. CLI: --disable_udp
@@ -2973,7 +3042,7 @@ device found and the pool being tried. Start there, then:
 | a GPU is listed at startup but never mines | the log says why on its own line — no kernel for that architecture, a driver too old to load one, or not enough VRAM for the algorithm's table |
 | pool rejects shares | almost always the wallet — press `u` to see exactly what is being sent, and check it is an address for the coin you are mining |
 | overclock does nothing | on Linux these are privileged; run as root. The miner reports which knob the driver refused and why |
-| dashboard not reachable | it listens on `127.0.0.1` only unless you set `http_address` |
+| dashboard not reachable | check `http_address` is not `127.0.0.1` (the default `0.0.0.0` listens on every interface) and that the rig's firewall allows port 4014 |
 | warthog finds nothing | it needs both a GPU and the CPU; check neither is disabled |
 | ergo skips a card | the ~2 GB table has to fit in VRAM alongside everything else on the card |
 | randomx is slow | it wants 2080 MB plus 2 MB per thread and huge pages; the startup line says which it got, and a CPU without AES runs it ~4x slower |
