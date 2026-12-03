@@ -455,9 +455,38 @@ profiles:
 Pools: `stratum+ssl://us-neb.2miners.com:19494` ·
 `stratum+ssl://neb.2miners.com:19494` ·
 `stratum+ssl://asia-neb.2miners.com:19494` ·
-`stratum+tcp://us-neb.2miners.com:9494`. Accepted `-a` names: `nebhash`, `neb`,
+`stratum+tcp://us-neb.2miners.com:9494` (2Miners) ·
+`stratum+ssl://us-central.lproute.com:3370` (LPRoute) ·
+`stratum+tcp://stratum-eu2.suprnova.cc:7804` (Suprnova). Accepted `-a` names: `nebhash`, `neb`,
 `nebhash2`, `nebhash-v2`, `neb_kepler`, `nebhash_kepler`, `neb_tess`,
 `nebhash_tess`.
+
+### BitcoBoost (BCBO) — X16RV2
+
+```bash
+./bzminer -a bcbo -p stratum+tcp://seed1.bitcoboost.com:3333 -w bb1qYOUR_BITCOBOOST_ADDRESS
+```
+
+Mines on NVIDIA, AMD, Intel and Apple GPUs and on the CPU, and needs very little
+video memory. The pool is BitcoBoost's own: it pays every miner directly in the
+block's coinbase, so there is no account, and the address you log in with is the
+address that gets paid. Log in with the **bare `bb1q` address and no `--worker`**,
+which is the pool's documented login. The order of X16RV2's sixteen hash functions
+changes with every block, so the rate moves a little from block to block; judge a
+card over several blocks. Accepted `-a` names: `bcbo`, `bitcoboost`, `x16rv2`.
+
+**Solo mining** points `-p` at your own synced BitcoBoost node's RPC instead
+(`server=1` and RPC credentials in its config):
+
+```bash
+./bzminer -a bcbo -p http://127.0.0.1:38201 --pass rpcuser:rpcpass -w bb1qYOUR_BITCOBOOST_ADDRESS
+```
+
+`-w` is the address the block reward pays; bzminer has the node check it, and adds
+the founder reward BitcoBoost's blocks must carry. Use `rpcuser` / `rpcpassword`
+rather than the node's `.cookie`, which changes every time the node starts. A miner
+on another machine needs `rpcbind` and `rpcallowip` set on the node. The 1% dev
+fee still mines on BitcoBoost's pool during solo mining.
 
 ### RandomX — Monero
 
@@ -616,13 +645,14 @@ page itself:
 | `pearl-ai/Llama-3.3-70B-Instruct-pearl` | ~72 GB | 80+ GB of VRAM |
 
 Any other Hugging Face repo can be typed in, and it loads if it is a **safetensors**
-checkpoint with a `tokenizer.json`, a `llama`, `qwen2`, `qwen3` or `gemma3_text`
-architecture, and weights quantised as compressed-tensors int7/int8 per channel or
-fp8. Unquantised bf16 weights run on the CPU path only. GGUF, CTranslate2 and AWQ
-files are **not** read — a `.gguf` download will not work here. Gated repositories
-need a token, either in the page's token box or with `--llm_hf_token`.
+checkpoint with a `tokenizer.json`, one of the architectures in the table below, and
+weights in a format that architecture takes: compressed-tensors int7/int8 per channel
+or fp8 for the dense models, EXL3 for the large MoE models. Unquantised bf16 weights
+run on the CPU path only. GGUF, CTranslate2 and AWQ files are **not** read — a
+`.gguf` download will not work here. The chat models read text only. Gated
+repositories need a token, either in the page's token box or with `--llm_hf_token`.
 
-The four architectures are the same block with additions: `qwen2` puts a bias on
+The four dense architectures are the same block with additions: `qwen2` puts a bias on
 q, k and v; `qwen3` adds a per-head RMSNorm on q and k before RoPE; `gemma3_text`
 adds that norm plus a norm on each side of the MLP and alternating sliding-window
 layers. A checkpoint whose weights disagree with its own `model_type` is refused
@@ -635,6 +665,11 @@ them, is a mismatch worth stopping for.
 | Qwen2 / Qwen2.5 | `qwen2` | works |
 | Qwen3 0.6B – 32B, fp8 or w8a8 | `qwen3` | works |
 | Gemma 3, text-only | `gemma3_text` | works |
+| Qwen3.8-27B, hybrid with built-in speculative decoding | `qwen3_5` | works — EXL3, W4A8, W8A8 or fp8 |
+| GLM-5.3-Flash, 151 GiB MoE | `glm5_next` | works — EXL3, on [several GPUs](#several-gpus-in-one-rig) or [several rigs](#several-rigs-over-the-network) |
+| DeepSeek-V4.1-Flash, 377 GiB MoE | `deepseek_v41` | works — EXL3, on [several GPUs](#several-gpus-in-one-rig) or [several rigs](#several-rigs-over-the-network) |
+| Qwen3.8-Flash-Next | `qwen4_exp` | works — fp8, on one rig |
+| OmniEVIE-4B, image / video / text search | — | works — see [Image, video and text search](#image-video-and-text-search-omnievie-4b) |
 | Qwen3-30B-A3B and other Qwen3 MoE | `qwen3_moe` | refused — no expert routing |
 | Qwen3-Next (80B-A3B and kin) | `qwen3_next` | refused — MoE *and* hybrid linear attention |
 | Gemma 3, multimodal | `gemma3` | refused — use the text-only build |
@@ -645,11 +680,21 @@ nothing to the hashrate.
 
 ### The chat page
 
-Everything is on one screen at <http://127.0.0.1:4020/>:
+Everything is on one screen at <http://127.0.0.1:4020/>, and the same page is the
+**Local AI** tab of the mining dashboard on port 4014:
 
-- **Model** — a dropdown of what is in your models folder, **Load** and
-  **Unload**, and a readout of the state, which device it is on, whether it is
-  mining, and the context length.
+- **Model & GPUs** — a dropdown of what is in your models folder, a checkbox for
+  every card that can run a model (with **All GPUs**, **Auto** and **CPU**
+  shortcuts and a running total of the VRAM you have checked), **Load** and
+  **Unload**, and a readout of the state, which devices it is on, whether it is
+  mining, and the context length. Check different cards and press **Load** to
+  move the model without restarting bzminer.
+- **Multi-GPU & Cross-Rig (LAN)** — the settings from
+  [Several GPUs in one rig](#several-gpus-in-one-rig) and
+  [Several rigs over the network](#several-rigs-over-the-network), a
+  **Test First Peer BW** button that measures the link to the next rig, and
+  **Start Worker** / **Stop Worker** to offer this rig's checked cards to another
+  rig's model.
 - **Download** — the two models above in a list, or any Hugging Face repo id typed
   in, with a box for a token if the repo is gated. It shows progress per file and
   **Cancel** stops it. A download resumes where it left off if it is interrupted.
@@ -657,8 +702,8 @@ Everything is on one screen at <http://127.0.0.1:4020/>:
   streams in as it is written. Beside them it counts requests served and shows the
   live prompt and generation speed in tokens a second.
 
-This is a **separate page from the mining dashboard** on port 4014 — the dashboard
-shows your rig, this shows your model. Both can be open at once.
+On port 4020 it is a page of its own, so the model can be opened without the
+mining dashboard, and both can be open at once.
 
 By default the page listens on `127.0.0.1`, so only that machine can reach it. To
 open it to your network use `--llm_bind 0.0.0.0`, and be aware that anyone who can
@@ -685,15 +730,146 @@ curl http://127.0.0.1:4020/v1/chat/completions -H "Content-Type: application/jso
   -d '{"messages":[{"role":"user","content":"hello"}]}'
 ```
 
-**Serving several people at once** is `BZ_LLM_SLOTS`, an environment variable:
+A message's content can be plain text or OpenAI content parts. The chat models read
+text only, so a part carrying an image, audio or a file is refused with an error
+that names it, rather than quietly dropped: a client never gets an answer from a
+model that did not see its picture. Images and video go to the
+[search model](#image-video-and-text-search-omnievie-4b) instead.
+
+**Serving several people at once** is `--llm_slots` (or the `BZ_LLM_SLOTS`
+environment variable):
 
 ```bash
-BZ_LLM_SLOTS=16 ./bzminer --dmon --llm_model pearl-ai/Llama-3.1-8B-Instruct-pearl
+./bzminer --dmon --llm_model pearl-ai/Llama-3.1-8B-Instruct-pearl --llm_slots 16
 ```
 
 It is worth more than it looks. Answering one token means reading every weight in
 the model, so sixteen conversations answered together read them once for sixteen
 tokens instead of sixteen times. The default is 1.
+
+### Several GPUs in one rig
+
+A model too big for one card runs across several. Name them, or check them on the
+page:
+
+```bash
+./bzminer --dmon --llm_model /models/Qwen3.8-27B-exl3 --llm_device 0,1,2
+```
+
+- **Up to 16 cards, no NVLink needed.** The cards talk through system memory with
+  compressed transfers, so a mining rig on **PCIe x1 risers** works. On a rig of
+  three 8 GB cards on x1 risers, Qwen3.8-27B (EXL3) answers at 76–86 tokens a
+  second.
+- **Mixed cards are fine.** The model is shared out by each card's VRAM, so a
+  12 GB and an 8 GB card, or a 16, a 12 and an 8, each get a fair part and the
+  smallest does not run out. `--llm_tp_split` changes the rule: `bw` shares by
+  memory bandwidth, `equal` evenly, or give the ratios yourself (`16,12,8`).
+- **Layer by layer instead.** `--llm_pipeline true` (or **Layer Pipeline** on the
+  page) gives each card a run of whole layers, which bzminer also does by itself for
+  a model whose shape cannot be split evenly.
+- **The big MoE models** — GLM-5.3-Flash and DeepSeek-V4.1-Flash — run on any
+  number of cards, straight from the downloaded checkpoint with no preparation
+  step. DeepSeek-V4.1 reads its Engram tables from disk as it needs them;
+  `--llm_engram_dir` points at them if they are not beside the model.
+
+### Several rigs over the network
+
+A model too big for one rig is split across several, over ordinary **1 Gb
+Ethernet**, Windows and Linux mixed. Each rig runs its own share of the layers on
+its own cards and passes the result to the next rig. One rig is the
+**coordinator**: it serves the page and the API. The others are **workers**.
+
+**1. Start each worker** with the layers it owns (`--llm_pp_layers`, first and
+one past the last) and the port it listens on. **Start Worker** on that rig's page
+does the same.
+
+```bash
+# worker 1 (192.168.1.246, RTX 3090 24 GB): layers 34 to 60
+./bzminer --dmon --llm_model /models/llama33-70b-w8a8 \
+  --llm_device 0 --llm_pp_layers 34,61 --llm_pp_worker 0.0.0.0:18080
+
+# worker 2 (192.168.1.26, RTX 5070 12 GB + RTX 5060 Ti 8 GB): layers 61 to 79
+./bzminer --dmon --llm_model /models/llama33-70b-w8a8 \
+  --llm_device 0,1 --llm_pp_layers 61,80 --llm_pp_worker 0.0.0.0:18080
+```
+
+**2. Start the coordinator** with the first layers and the workers in order:
+
+```bat
+:: coordinator (Windows, RTX 5090 32 GB): layers 0 to 33, serves the page and API
+bzminer.exe --dmon --llm_model D:\models\llama33-70b-w8a8 ^
+  --llm_device 0 --llm_pp_layers 0,34 ^
+  --llm_pp_peers 192.168.1.246:18080,192.168.1.26:18080 ^
+  --llm_lan_wire i8 --llm_slots 12 --llm_ctx 2048
+```
+
+The same coordinator in `config.txt`:
+
+```json
+{
+  "llm_model": "D:/models/llama33-70b-w8a8",
+  "llm_device": "0",
+  "llm_pp_layers": "0,34",
+  "llm_pp_peers": "192.168.1.246:18080,192.168.1.26:18080",
+  "llm_lan_wire": "i8",
+  "llm_pp_pipe": true,
+  "llm_slots": 12,
+  "llm_ctx": 2048
+}
+```
+
+- **A worker needs only its own part of the model on disk**: its safetensors
+  shards plus `config.json`, `tokenizer.json` and `model.safetensors.index.json`.
+  A DeepSeek-V4.1 worker with no Engram layers skips the 189 GiB Engram tables.
+  When every worker says which layers it has, the coordinator follows them, with no
+  `--llm_pp_split` needed.
+- **Set `--llm_slots` to at least twice the number of rigs.** With one request at
+  a time only one rig works at once; with several, every rig works on a different
+  request at the same moment.
+- **Leave `--llm_lan_wire` at `i8`.** It halves the traffic between rigs against
+  bf16 without changing the answers. Test a link with **Test First Peer BW** on the
+  page.
+- **Make the Windows rig the coordinator** in a mixed cluster. Every connection
+  then goes out from Windows, so no inbound firewall rule is needed.
+- **Keep worker ports on your own network.** Like the page, they have no password.
+
+Measured over 1 Gb Ethernet:
+
+| model | rigs | one request | many requests |
+|---|---|---|---|
+| Llama-3.3-70B W8A8 (68 GiB) | 3: RTX 5090, RTX 3090, RTX 5070 + 5060 Ti | 13.2 tok/s | 122 tok/s (12 at once) |
+| GLM-5.3-Flash EXL3 (151 GiB) | 4: RTX 5090, RTX PRO 6000, RTX 6000 Ada, RTX 3090 | 40.2 tok/s | 494 tok/s (32 at once) |
+| DeepSeek-V4.1-Flash EXL3 (377 GiB) | 4: RTX PRO 6000, CMP 170HX on PCIe x1, RTX 6000 Ada, RTX 3090 | 35.3 tok/s | 268 tok/s (16 at once) |
+
+### Image, video and text search (OmniEVIE-4B)
+
+**OmniEVIE-4B** (`tencent/OmniEVIE-4B` on Hugging Face) is a search model, not a
+chat model. Load it like any other model:
+
+```bash
+./bzminer --dmon --llm_model /models/OmniEVIE-4B
+```
+
+The page then shows **Search** instead of the chat. Drop, choose or paste images,
+videos and text files, or type a document; each is read once. Then search with
+text, an image, or both, and every document is ranked by how well it matches.
+Videos are sampled into frames in your browser, 2 a second and up to 32 by default.
+The results stay in your browser tab, nothing is stored on the rig, and a reload
+forgets them. Inside the mining dashboard requests are limited to 256 KiB, so large
+images are scaled down to fit; open port 4020 directly for full resolution.
+
+- **It needs one Blackwell card** (RTX 50 series or RTX PRO Blackwell) with about
+  13 GiB free. It was tested on an RTX PRO 6000; other cards are refused when it
+  loads.
+- **Pearl keeps mining** the card between searches, as it does between chat
+  requests.
+- **The API** is vLLM's: `POST /pooling`, `POST /v1/embeddings` and
+  `POST /tokenize` on port 4020. Images go in as `data:` URLs (PNG or JPEG), and
+  videos as frames you have already sampled; URLs are never fetched. The chat
+  endpoints answer with an error while it is loaded.
+- **Against vLLM 0.34** on an RTX PRO 6000, at 1, 16 and 64 requests at once,
+  bzminer answered a single request 1.38–2.31 times sooner and served 1.11–1.39
+  times as many items a second under load.
 
 ### Mining Pearl at the same time
 
@@ -754,8 +930,19 @@ When traffic stops it prints one more line with the number of requests served.
 | `--llm_models_dir <dir>` | where models are kept (default `models`) |
 | `--llm_port <n>` | the page and API port (default `4020`) |
 | `--llm_bind <addr>` | the address to listen on (default `127.0.0.1`) |
-| `--llm_device auto\|cpu\|<n>` | which card to use. `auto` picks the first that can. `0,1` splits one model across two cards, which is how a model too big for either one runs |
+| `--llm_device auto\|cpu\|<list>` | which cards to use. `auto` picks the first that can; a list such as `0,1,2` splits one model across those cards (see [Several GPUs in one rig](#several-gpus-in-one-rig)) |
 | `--llm_ctx <n>` | how much conversation the model can see, in tokens (default `4096`) |
+| `--llm_slots <n>` | how many conversations are answered together (also `BZ_LLM_SLOTS`) |
+| `--llm_tp_split auto\|equal\|bw\|<ratios>` | how a model is shared between cards in one rig (default `auto`, by VRAM) |
+| `--llm_pipeline <bool>` | give each card whole layers instead of sharing every layer (default `false`) |
+| `--llm_pp_peers <list>` | on the coordinator: the worker rigs, `host:port`, in order (see [Several rigs over the network](#several-rigs-over-the-network)) |
+| `--llm_pp_worker <host:port>` | run this rig as a worker, listening on that address (e.g. `0.0.0.0:18080`) |
+| `--llm_pp_layers <first,end>` | the layers this rig runs, first and one past the last; shards outside them need not be on disk |
+| `--llm_pp_split <counts>` | layers per rig, in order, instead of what the workers report |
+| `--llm_lan_wire i8\|bf16\|h4\|f32` | how activations are packed between rigs (default `i8`) |
+| `--llm_pp_pipe <bool>` | keep every rig busy on a different request (default `true`) |
+| `--llm_engram_dir <dir>` | where DeepSeek-V4.1's Engram tables are, if not beside the model |
+| `--llm_served_name <name>` | the model name requests use and answers carry (default: the folder's name) |
 | `--llm_threads <n>` | CPU threads, for `--llm_device cpu` |
 | `--llm_hf_token <t>` | a Hugging Face token, for gated repositories |
 | `--llm_mine <bool>` | mine the model's own arithmetic while inferring (default `false`; leave it) |
@@ -1395,6 +1582,22 @@ Too low a voltage does not slow a card down — it makes it compute wrong answer
 then hang. Step down 10–25 mV at a time, run each step for minutes, and watch the
 rejected-share count.
 
+**Let bzminer find the undervolt (NVIDIA).** `--oc-power-tuner` searches for the
+most efficient voltage at a locked core clock by itself. It measures the starting
+point, raises the core offset a step at a time until the card faults or slows,
+lowers the lock while the rate stays within budget, and keeps the best TH/W point
+one step clear of any fault:
+
+```
+--oc-lock-core-clock 1500 --oc-power-tuner --oc-power-tuner-loss 4.5
+```
+
+`--oc-power-tuner-loss` is the most rate it may give up, in percent (default 4.5).
+Expect 15–30 minutes per card, best done one card at a time; a fault restarts the
+worker and tuning carries on. The result is saved per card, algorithm and starting
+overclock in `power-tuner.json` and reused on the next start, and
+`--oc-power-tuner-reset` tunes again.
+
 ### Fan control
 
 Takes a fixed duty, or a temperature target with a range to move inside:
@@ -1469,6 +1672,12 @@ gets its own key: a locked card can still carry an offset, and `l`/`L` is the on
 way to *set* a lock from the keyboard. Each press starts from what the card is
 actually running, read back per device, and the result line says which knob moved
 and where it landed.
+
+**Live changes last for this run only.** Whatever you change from the console,
+the hotkeys or the dashboard, every card goes back to the overclock bzminer was
+started with when the watchdog restarts the miner (after a hang or a GPU fault) or
+the miner switches algorithm: the command line, `config.txt`, or that algorithm's
+`--oc-algo` settings. To keep a setting, put it there.
 
 ### What to reach for, per algorithm
 
