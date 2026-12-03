@@ -21,7 +21,7 @@ Join us on Discord: https://discord.gg/NRty3PCVdB
 | `neoxa` (or `kawpow`) | Neoxa | 1% | NVIDIA · AMD · Intel · Apple | A Ravencoin fork built around gaming and in-game reward tokens. |
 | `meowcoin` (or `kawpow`) | Meowcoin | 1% | NVIDIA · AMD · Intel · Apple | A community-run Ravencoin fork with the same asset layer. |
 | `clore` (or `kawpow`) | Clore | 1% | NVIDIA · AMD · Intel · Apple | A Ravencoin fork whose coin pays for time on a GPU-rental marketplace. |
-| `nebhash`, `neb`, `nebhash2`, `nebhash-v2`, `neb_kepler`, `nebhash_kepler`, `neb_tess`, `nebhash_tess` | Neural Engine Byte (NEB) | 1% | NVIDIA · AMD · CPU | Neural Engine Byte (NEB), proof-of-work neural network training over exoplanet light curves. Supports regular mining (Kepler + TESS with optional automatic per-slot OC), Kepler-only (`neb_kepler`), TESS-only (`neb_tess`), and priority switching with Pearl (`start_neb_pearl`). A NEB bech32m address (neb1..., 62 characters). |
+| `nebhash`, `neb`, `nebhash2`, `nebhash-v2`, `neb_kepler`, `nebhash_kepler`, `neb_tess`, `nebhash_tess` | Neural Engine Byte (NEB) | 1% | NVIDIA · AMD · CPU | Neural Engine Byte (NEB), proof-of-work neural network training over exoplanet light curves. Supports regular mining (Kepler + TESS with optional automatic per-slot OC), Kepler-only (`neb_kepler`), TESS-only (`neb_tess`), true parallel dual mining with Pearl on NVIDIA RTX 30/40/50 series (`--a1 nebhash --a2 pearl` / `start_neb_pearl`), and priority switching with Pearl (`--a1 neb_tess --a2 pearl`). A NEB bech32m address (neb1..., 62 characters). |
 | `nexa` | — | 2% | — | — |
 | `pearl`, `pearlhash` | Pearl | 2% | NVIDIA · AMD · Intel · Apple · CPU | A zk proof-of-work chain: every share is a STARK proof, so it is far heavier per hash than an ordinary algorithm and the hashrate numbers look small. Also mines solo against your own node. Wallet addresses start with 'prl1'. |
 | `quantus` | Quantus | 2% | NVIDIA · AMD · Intel Battlemage · CPU | A post-quantum proof-of-work chain. Its hash is Poseidon2 over the 64-bit Goldilocks field, which is arithmetic rather than memory work, so it runs on the GPU and the CPU alike. Also mines solo against your own node. Wallet addresses start with 'q' and are 49 characters long. |
@@ -75,10 +75,13 @@ nothing else to download and no plugins folder to manage.
 | `bzminer_<ver>_macos.tar.gz` | macOS, Apple Silicon (arm64) |
 
 Inside: the binary, a launcher per algorithm (`start_xelis.sh` / `.bat` and so
-on), `start_multi_algo` for mining two at once in one miner (Pearl on the GPUs,
-RandomX on the CPU: `-a pearl,randomx --p1 ... --p2 ...`), `start_pearl_c29` for
-the automatic NVIDIA shared-GPU route using MoneroOcean, `start_neb_pearl` for
-automatic NebHash TESS + Pearl GPU switching with per-algorithm OC, `start_proxy_*` /
+on), `start_oc_example` with copy-pasteable overclocking & undervolting examples,
+`start_multi_algo` for mining two at once in one miner (Pearl on the GPUs,
+RandomX on the CPU: `--a1 pearl --a2 randomx --p1 ... --p2 ...`), `start_pearl_c29` for
+the automatic NVIDIA/AMD shared-GPU route using MoneroOcean (`--a1 pearl --a2 c29`),
+`start_neb_pearl` for true parallel NebHash + Pearl dual mining on NVIDIA RTX
+30/40/50 series (`--a1 nebhash --a2 pearl`) with commented priority-switching
+alternatives (`--a1 neb_tess --a2 pearl`), `start_proxy_*` /
 `start_worker_*` for a farm on one pool connection (one box holds the pool
 connection with `--proxy_port 4100`, every other rig mines through it with
 `-p bzproxy://<proxy>:4100`, and each rig is a light-blue row in the proxy's
@@ -131,17 +134,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v100.90_docker.tar.gz` below.
+`bzminer_v100.91_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v100.90_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v100.91_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v100.90_docker.tar.gz && cd bzminer_v100.90_docker
-curl -LO .../bzminer_v100.90_linux.tar.gz
+tar xzf bzminer_v100.91_docker.tar.gz && cd bzminer_v100.91_docker
+curl -LO .../bzminer_v100.91_linux.tar.gz
 ./build.sh
 ```
 
@@ -151,7 +154,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v100.90 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v100.91 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -365,6 +368,15 @@ That is normal — judge it by accepted shares.
 
 ```bash
 ./bzminer -a pearl -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET --worker rig1
+
+# Efficiency OC example (NVIDIA: lock core, undervolt below VBIOS Vmin, lock memory low):
+./bzminer -a pearl -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET --worker rig1 \
+  --oc-lock-core-clock 1305 --oc-lock-core-voltage 700 --oc-lock-memory-clock 405
+
+# Dual-rail NVIDIA (RTX 5070 Ti/5080/5090, RTX 3080/3080 Ti/3090) — also lower XBAR ratio & voltage:
+./bzminer -a pearl -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET --worker rig1 \
+  --oc-lock-core-clock 1305 --oc-lock-core-voltage 700 --oc-lock-memory-clock 405 \
+  --oc-xbar-ratio 0.6 --oc-xbar-min-voltage 675
 ```
 
 Pools: `stratum+tcp://us.pearl.herominers.com:1200` ·
@@ -395,8 +407,9 @@ profiles:
 | **Regular + per-slot OC** | `-a nebhash --oc-algo neb_kepler ... --oc-algo neb_tess ...` | **Best for NVIDIA rigs mining NEB full-time.** One pool connection, zero reconnects, zero duplicate VRAM — automatically drops memory to `810` on Kepler and raises it on TESS. |
 | **TESS only** | `-a neb_tess` | Mines only TESS (slot 1) and parks idle during Kepler windows. Use when testing TESS or pairing with an external workload. |
 | **Kepler only** | `-a neb_kepler` | Mines only Kepler (slot 0) and parks idle during TESS windows. Use when dedicating a core-tuned / low-memory rig strictly to Kepler. |
-| **TESS on Pool 1 + Kepler on Pool 2** | `-a neb_tess,neb_kepler --p1 ... --p2 ...` | Mines each slot to a **different pool or wallet** with full VRAM release and automatic per-slot OC on every switch. |
-| **NebHash TESS + Pearl** | `-a neb_tess,pearl` (`start_neb_pearl`) | **Best for maximizing revenue across both coins.** Mines `neb_tess` on Priority 1 whenever TESS is active and automatically mines `pearl` during Kepler windows, keeping both pools connected, releasing 100% of VRAM on each switch (works at full speed even on 8 GB cards), and swapping clocks automatically. |
+| **TESS on Pool 1 + Kepler on Pool 2** | `--a1 neb_tess --a2 neb_kepler --p1 ... --p2 ...` | Mines each slot to a **different pool or wallet** with full VRAM release and automatic per-slot OC on every switch. |
+| **NebHash + Pearl (parallel dual)** | `--a1 nebhash --a2 pearl` (`start_neb_pearl`) | **True simultaneous dual mining on NVIDIA RTX 30/40/50 series (`sm_86`/`sm_89`/`sm_120`, ≥ 8 GB VRAM).** Runs NebHash (INT32 ALU) and Pearl (Tensor cores) in parallel on the same GPU (~110–122% combined throughput after automatic startup calibration). Either order (`--a1 nebhash --a2 pearl` or `--a1 pearl --a2 nebhash`) works. |
+| **NebHash TESS + Pearl (switching)** | `--a1 neb_tess --a2 pearl` | **Exclusive full-VRAM priority switching (NVIDIA & AMD).** Mines `neb_tess` on Priority 1 whenever TESS is active and automatically mines `pearl` during Kepler windows, keeping both pools connected, releasing 100% of VRAM on each switch, and swapping clocks automatically. |
 
 #### Commands
 
@@ -420,15 +433,20 @@ profiles:
   -w neb1YOUR_NEB_ADDRESS_HERE --worker rig1 --oc-algo neb_kepler mem=810
 
 # 5. TESS on Pool 1 + Kepler on Pool 2 (separate pools/wallets + per-slot OC)
-./bzminer -a neb_tess,neb_kepler --cpu 0 \
+./bzminer --a1 neb_tess --a2 neb_kepler --cpu 0 \
   --p1 stratum+ssl://us-neb.2miners.com:19494 --w1 neb1YOUR_NEB_ADDRESS_HERE --worker1 rig1 \
   --p2 stratum+ssl://neb.2miners.com:19494 --w2 neb1YOUR_NEB_ADDRESS_HERE --worker2 rig1 \
   --oc-algo neb_tess mem=5001 --oc-algo neb_kepler mem=810
 
-# 6. NebHash TESS + Pearl automatic switching (also shipped as start_neb_pearl)
+# 6. NebHash + Pearl true parallel dual mining (default in start_neb_pearl; NVIDIA RTX 30/40/50 series)
+./bzminer --a1 nebhash --a2 pearl --cpu 0 \
+  --p1 stratum+ssl://us-neb.2miners.com:19494 --w1 neb1YOUR_NEB_ADDRESS_HERE --worker1 rig1 \
+  --p2 stratum+tcp://us.pearl.herominers.com:1200 --w2 prl1YOUR_PEARL_WALLET_HERE --worker2 rig1
+
+# 7. NebHash TESS + Pearl automatic priority switching (AMD GPUs, older NVIDIA, or exclusive VRAM)
 #    Use mem=7001 on RTX 50-series; omit the NVIDIA --oc-algo mem locks on AMD GPUs.
 #    Replace neb_tess with neb_kepler if you want Kepler + Pearl instead.
-./bzminer -a neb_tess,pearl --cpu 0 \
+./bzminer --a1 neb_tess --a2 pearl --cpu 0 \
   --p1 stratum+ssl://us-neb.2miners.com:19494 --w1 neb1YOUR_NEB_ADDRESS_HERE --worker1 rig1 \
   --p2 stratum+tcp://us.pearl.herominers.com:1200 --w2 prl1YOUR_PEARL_WALLET_HERE --worker2 rig1 \
   --oc-algo neb_tess mem=5001 --oc-algo pearl mem=810
@@ -515,7 +533,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v100.90**, the version on this page, so they can be
+Both scripts fetch **v100.91**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -524,7 +542,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v100.90"
+export version="v100.91"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -539,7 +557,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v100.90
+version=v100.91
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -1263,8 +1281,11 @@ when it exits.
 --oc-memory-clock-offset 1000    memory offset, MHz
 --oc-lock-core-clock 1600        pin the core clock; 0 unlocks
 --oc-lock-memory-clock 810       pin the memory clock; 0 unlocks
---oc-lock-core-voltage 750       run the locked core clock at this voltage, mV (NVIDIA, Intel Arc)
+--oc-lock-core-voltage 700       run the locked core clock at this voltage, mV (NVIDIA incl. Vmin unlock, Intel Arc)
 --oc-core-voltage-offset -50     move the whole voltage curve, mV; negative = undervolt (AMD, NVIDIA)
+--oc-xbar-ratio 0.6              crossbar (XBAR) clock ratio, 0.1..1.2; 0 resets (dual-rail NVIDIA)
+--oc-xbar-min-voltage 675        XBAR / MSVDD minimum voltage floor, mV; 0 resets (dual-rail NVIDIA)
+--oc-accept-intel-waiver         Intel Arc: accept Intel's waiver, required for any voltage change
 --oc-fan-speed 60                fan duty, or a temperature target (below)
 --oc-reset                       back to driver defaults
 ```
@@ -1319,23 +1340,31 @@ goes roughly with the square of it — and every GPU vendor takes one now.
 The console form is `oc clock=1500 voltage=750`, and in the web dashboard it is
 *Tune* → *Lock voltage*. One value for every card or one per card, like the other knobs.
 
-- **NVIDIA, on Windows and Linux.** bzminer reads the card's voltage/frequency
-  curve and sets the core offset that puts the locked clock on your voltage, so it
-  replaces `--oc-core-clock-offset`. The curve shifts as the card warms, so while
-  mining it is re-checked every 5 seconds and put back. The voltage is kept inside
-  the card's own minimum and maximum. The curve moves in steps (6.25 mV on Ampere),
-  so bzminer says which voltage it landed on.
-- **The memory clock sets a floor.** On GDDR6 and GDDR6X cards the core voltage
-  never drops below what the memory clock needs. With memory at full speed an RTX
-  3070 Ti needs about 830 mV, so a 750 mV lock reads 831. Lock the memory to 810 as
-  well and it reads 750.00 — and Pearl doesn't need the memory speed. Measured on that
-  card at a 1500 MHz core lock: the same ~73 TH/s, at 139 W with memory at 9251 and
-  85 W with memory at 810. bzminer tells you when the floor is in the way.
+- **NVIDIA, on Windows and Linux (including below VBIOS Vmin).** bzminer unlocks
+  the hardware NVVDD floor below VBIOS Vmin (e.g. below 800 mV on RTX 5070/5090,
+  below 875–895 mV on Ada, below 762 mV on RTX 3080 Ti), pins the hardware rail
+  floor and ceiling (+5 mV on Ada/Blackwell, +6.25 mV on Ampere), and applies a
+  direct GPC voltage offset while keeping core offset at 0 MHz when possible
+  (avoiding Blackwell clock-lock clipping). Everything — VFE equations, limits,
+  and offsets — is restored cleanly to stock on exit or `--oc-reset`.
+- **The memory clock sets a floor.** On single-rail GDDR6/GDDR6X cards the core
+  voltage cannot drop below what the memory clock domain requires (shown as
+  `voltage.core.floor`, e.g. ~755–765 mV on RTX 4090 or 668.75 mV on RTX 3060 Ti
+  at 405 MHz memory, and ~830 mV at full memory speed on an RTX 3070 Ti). bzminer
+  re-reads the achievable hardware floor after unlocking and holds the lock there
+  rather than capping below it. Lock memory down (`--oc-lock-memory-clock 405` or
+  `810`) on compute-bound algorithms like Pearl to get the full undervolt.
+- **Dual-rail XBAR ratio & minimum voltage (NVIDIA).** On dual-rail cards with a
+  separate MSVDD/crossbar rail (RTX 3080/3080 Ti/3090, RTX 5070 Ti/5080/5090),
+  `--oc-xbar-ratio 0.6 --oc-xbar-min-voltage 675` lowers crossbar speed and MSVDD
+  voltage to save board power on tensor/compute-bound workloads like Pearl with
+  no hashrate loss (and restores factory ratio/floor on exit). Single-rail cards
+  (RTX 5060 Ti, 5070, 4070 Ti SUPER, 4090, 3060 Ti) report both knobs unsupported.
 - **Intel Arc, on Windows.** bzminer moves the card's voltage curve so the locked
   clock lands on your voltage, within −150..+60 mV of the card's own. Intel requires
   *you* to accept its overclock waiver first: `--oc-accept-intel-waiver`.
-- A card with no core offset cannot be voltage-locked: the CMP 170HX refuses every
-  offset, and bzminer says so in the log and in place of the dashboard knob.
+- A card with no core offset or RM voltage-limit support (e.g. CMP 170HX) refuses
+  the lock and says so in the log and in place of the dashboard knob.
 
 **AMD and NVIDIA: offset the whole curve.** `--oc-core-voltage-offset -50` needs
 no clock lock — the card keeps boosting as usual, at less voltage for every clock.
@@ -1355,8 +1384,12 @@ no clock lock — the card keeps boosting as usual, at less voltage for every cl
   `--oc-core-clock-offset`, and goes down to −250. For an exact voltage, use the lock.
 
 **Seeing it.** Every NVIDIA card's live core voltage is on its card in the web
-dashboard (*Core Voltage*) and in the mining table (*Volt*), with the memory floor
-and the card's limits under *Show all metrics*, on Windows and Linux alike.
+dashboard (*Core Voltage*) and in the mining table (*Volt*). Under *Show all
+metrics* (WebUI) and console `[a] all metrics` / `--gpu-info`, bzminer also shows
+`voltage.core.floor`, `voltage.core.cap`, `voltage.core.vmin_limit`,
+`voltage.core.offset`, `clock.xbar`, `clock.xbar.ratio`, `clock.sys`, `clock.hub`,
+and on dual-rail cards `clock.xbar.target_ratio`, `voltage.msvdd`, `voltage.xbar.min`,
+and `voltage.xbar.cap`, on Windows and Linux alike.
 
 Too low a voltage does not slow a card down — it makes it compute wrong answers and
 then hang. Step down 10–25 mV at a time, run each step for minutes, and watch the
@@ -1395,13 +1428,18 @@ oc all fan=70                       every card
 oc 1 power=300 clock=2600           card 1: 300 W limit, 2600 MHz locked core
 oc 2 mem=1200 fan=85                card 2: +1200 memory, fans at 85%
 oc 3 memclock=810                   card 3: memory locked to 810 MHz
+oc 0 clock=1305 voltage=700 memclock=405   card 0: 1305 MHz at 700 mV, 405 MHz mem
+oc 0 xbar=0.6 xbarmv=675            card 0 (dual-rail NVIDIA): XBAR ratio 0.6, min 675 mV
 oc 0 fan=auto                       hand the fan back to the driver
 oc reset [dev|all]                  undo it
 ```
 
-The settings are `core`, `mem`, `power`, `clock`, `memclock` and `fan`. `core` and
-`mem` are **offsets** in MHz; `power` is watts; `clock` and `memclock` lock the
-core and the memory to an absolute MHz, and `0` unlocks; `fan` is a duty
+The settings are `core`, `mem`, `power`, `clock`, `memclock`, `voltage`, `vo`,
+`xbar`, `xbarmv` and `fan`. `core` and `mem` are **offsets** in MHz; `power` is
+watts; `clock` and `memclock` lock the core and the memory to an absolute MHz,
+and `0` unlocks; `voltage` locks core voltage in mV (with `clock=`); `vo` is
+voltage offset in mV; `xbar` and `xbarmv` set the XBAR ratio (`0.1..1.2`) and
+XBAR/MSVDD minimum voltage (mV) on dual-rail NVIDIA GPUs; `fan` is a duty
 percentage or `auto`. A device is named by its number, by its PCI address as the
 tables print it (`oc 29:0 fan=70`), or by `all`.
 
@@ -1444,7 +1482,7 @@ pool-hashrate column it derives from accepted shares.
 | `ethash`, `etchash` | memory bandwidth, almost entirely | memory offset first, then take the power limit down hard — every hash is 8 KB of DAG reads, so the core spends most of its time waiting and the clock buys very little |
 | `kawpow` | memory, with a real core component | memory offset, and a core **lock** rather than a big offset: KawPow's power draw is spiky and boost wanders |
 | `xelis` | memory | memory offset, power limit down; the core buys little |
-| `pearl` | compute | core clock, and **headroom**: the prover is heavy, so do not starve it on power |
+| `pearl` | compute (Tensor / INT) | lock memory down (`405` or `810` MHz), lock core clock + core voltage (`--oc-lock-core-clock` + `--oc-lock-core-voltage`), and on dual-rail NVIDIA cards lower XBAR (`--oc-xbar-ratio 0.6 --oc-xbar-min-voltage 675`) |
 | `warthog` | both halves at once | leave the GPU near stock and give the CPU room — the verus stage is what the tuner balances against, and a card pushed until it throttles drags the whole pair down |
 | `randomx`, `verus` | CPU cache and memory | nothing here applies; see [`--cpu_threads`](#how-much-of-the-cpu-mines) |
 
@@ -2345,15 +2383,20 @@ Overclocking (NVIDIA; every knob needs administrator on Windows, root on Linux):
                                   (0 = unlock)
   --oc-lock-memory-clock <MHz>    Pin the memory clock (0 = unlock)
   --oc-lock-core-voltage <mV>     Run the locked core clock at this voltage (needs
-                                  --oc-lock-core-clock. NVIDIA, Windows and Linux: sets the core
-                                  offset and keeps it there as the card warms. Intel
-                                  Arc: rewrites the card's voltage curve, and needs
-                                  --oc-accept-intel-waiver; console: oc clock=2400 voltage=800)
+                                  --oc-lock-core-clock. NVIDIA, Windows and Linux: unlocks below
+                                  VBIOS Vmin, pins hardware rail floor/cap, and holds clock.
+                                  Intel Arc: rewrites the card's voltage curve, and needs
+                                  --oc-accept-intel-waiver; console: oc clock=1305 voltage=700)
   --oc-core-voltage-offset <mV>   Offset the whole core voltage curve, negative =
                                   undervolt (-50); no clock lock needed. AMD RDNA2 and newer,
                                   range is the card's own. NVIDIA: becomes the core offset
                                   that undervolts at most that many mV anywhere in the
                                   card's range (less lower down), -250..0 (console: oc vo=-50)
+  --oc-xbar-ratio <ratio>         Dual-rail NVIDIA (RTX 3080/3090, 5070 Ti/5080/5090):
+                                  crossbar (XBAR) clock ratio, 0.1..1.2 (0 = stock;
+                                  console: oc xbar=0.6)
+  --oc-xbar-min-voltage <mV>      Dual-rail NVIDIA: crossbar/MSVDD minimum voltage floor in mV,
+                                  e.g. 675 (0 = stock; console: oc xbarmv=675)
   --oc-fan-speed <spec>           Either a fixed duty ('60') or a temperature curve:
                                     t:<target>[<min>-<max>]   keep the CORE at <target> C,
                                                               fan within <min>..<max> %
@@ -2405,7 +2448,8 @@ Logging:
                           frame is logged exactly as sent. 0 = raw, nothing removed.
 
 Configuration:
-  --config <path>         Config file to load (default: config.txt)
+  --config <path>         Config file to load (default: config.txt). A file that does
+                          not exist is skipped with a warning
   --auto-update <value>   Signed executable update: off, latest, or version tag
   --set <path>=<value>    Override any setting below (e.g. --set http_port=8080)
   --<path> <value>        Same as --set, as a flag (dashes map to '_')
@@ -2622,6 +2666,8 @@ Settings (set in config.txt, or with --set <path>=<value>):
   devices[].lock_memory_clock Pin THIS card's memory clock in MHz (0 = unlock). Empty = use the global oc.lock_memory_clock. Only accepted at one of the board's own supported clocks; bzminer says which one you will get if you ask for another
   devices[].lock_core_voltage Run THIS card's locked core clock at this voltage, in mV (0 = release). Empty = use the global oc.lock_core_voltage
   devices[].core_voltage_offset THIS card's core voltage offset in mV, negative = undervolt (0 = stock); AMD, and NVIDIA through its core offset. Empty = use the global oc.core_voltage_offset
+  devices[].xbar_ratio       THIS card's crossbar (XBAR) clock ratio as a fraction of the core clock, 0.1..1.2 (0 = stock); dual-rail NVIDIA cards only. Empty = use the global oc.xbar_ratio
+  devices[].xbar_min_voltage THIS card's crossbar/MSVDD minimum voltage floor in mV (0 = stock); dual-rail NVIDIA cards only. Empty = use the global oc.xbar_min_voltage
   devices[].fan_speed        This card's fan: a fixed duty ("70") or a temperature curve, same syntax as oc.fan_speed. Empty = use the global one
   devices[].oc_profile       Named oc_profiles entry for this card. Includes its base oc and oc_algos settings, in both switching and fixed mining. Explicit card knobs win. CLI: --oc-profile <device>=<name>
   device_types.nvidia        Mine on NVIDIA devices. RIG-WIDE: false keeps them out of EVERY algorithm the rig mines; to keep them out of one algorithm of several, put "!nvidia" in that algorithm's pools[].devices (CLI: --nvidia, or --nvidia2 0 for algorithm 2 alone)
@@ -2637,6 +2683,8 @@ Settings (set in config.txt, or with --set <path>=<value>):
   oc.lock_memory_clock       Pin the memory clock in MHz; 0 = unlock (CLI: --oc-lock-memory-clock)
   oc.lock_core_voltage       Run the LOCKED core clock at this voltage, in mV - what Afterburner calls locking a voltage to a frequency, and an undervolt when the voltage is below what the card would use. Needs lock_core_clock, and replaces core_clock_offset: bzminer reads the card's voltage/frequency curve and sets the offset that puts this voltage at the locked clock, then says which voltage it landed on (the curve moves in steps, so it can be one step off). 0 = release. NVIDIA (Windows and Linux): by moving the core offset, bounded by the card's own minimum and maximum voltage, and HELD there - the curve shifts as the card warms, so bzminer re-checks it every 5 s and moves the offset back; a card with no core offset (CMP 170HX) cannot take it. Intel Arc: by rewriting the card's voltage curve (the whole curve moves so the locked clock lands on this voltage, within -150..+60 mV of the card's own), which Intel refuses until YOU accept its overclock waiver - set accept_intel_waiver. Console: oc clock=2400 voltage=800 (CLI: --oc-lock-core-voltage)
   oc.core_voltage_offset     AMD (RDNA2 and newer): offset the WHOLE core voltage/frequency curve by this many mV, negative = undervolt - AMD's voltage offset, the one LACT and Adrenalin set. Needs no clock lock: the card keeps boosting, at less voltage for every clock. Clamped to the card's own range (RDNA3 -450..0, RDNA4 -200..0) and never above 0. NVIDIA (-250..0): its driver has no such setting, so bzminer reads the card's curve and sets the core offset that undervolts by at most this many mV anywhere in the card's voltage range - about that much at the top, less lower down where the curve is steeper - and says how much typically; it replaces core_clock_offset. One value or a per-device list (CLI: --oc-core-voltage-offset)
+  oc.xbar_ratio              Dual-rail NVIDIA cards (RTX 3080/3090, 5070 Ti/5080/5090): run the crossbar (XBAR) clock at this fraction of the core clock, 0.1..1.2, e.g. "0.6" (0 = restore stock). One value or a per-device list (CLI: --oc-xbar-ratio)
+  oc.xbar_min_voltage        Dual-rail NVIDIA cards: lower the crossbar/MSVDD minimum voltage floor to this many mV, e.g. "675" (0 = restore stock); pair with xbar_ratio. One value or a per-device list (CLI: --oc-xbar-min-voltage)
   oc.fan_speed               Fixed duty ("60") or a temperature curve: t:<target>[<min>-<max>] for CORE temp, th:... for HOTSPOT, tm:... for MEMORY, e.g. "t:60[25-75] tm:80[50-100]". With several clauses the one demanding the most cooling wins. The fan moves about a point per second toward the target, so it settles instead of hunting. NVIDIA and AMD; an Intel card reports its fan but exposes no way to drive it (CLI: --oc-fan-speed)
   oc.delay_ms                Apply the whole startup overclock this many milliseconds AFTER the pool connects, instead of at startup. A card clocked before it has a job can crash on its first launch, and a rig that never reaches its pool is never clocked. Mining only - monitoring mode has no pool and applies immediately. 0 = at startup (CLI: --oc-delay-ms)
   oc.reset                   null = on an algorithm switch, reset a card this run overclocked (a card with no OC asked of it is never touched); false = preserve external OC; true = reset before applying OC (CLI: --oc-reset [true|false])
@@ -2947,6 +2995,10 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
       "lock_core_voltage": "",
       // THIS card's core voltage offset in mV, negative = undervolt (0 = stock); AMD, and NVIDIA through its core offset. Empty = use the global oc.core_voltage_offset
       "core_voltage_offset": "",
+      // THIS card's crossbar (XBAR) clock ratio as a fraction of the core clock, 0.1..1.2 (0 = stock); dual-rail NVIDIA cards only. Empty = use the global oc.xbar_ratio
+      "xbar_ratio": "",
+      // THIS card's crossbar/MSVDD minimum voltage floor in mV (0 = stock); dual-rail NVIDIA cards only. Empty = use the global oc.xbar_min_voltage
+      "xbar_min_voltage": "",
       // This card's fan: a fixed duty ("70") or a temperature curve, same syntax as oc.fan_speed. Empty = use the global one
       "fan_speed": "",
       // Named oc_profiles entry for this card. Includes its base oc and oc_algos settings, in both switching and fixed mining. Explicit card knobs win. CLI: --oc-profile <device>=<name>
@@ -2982,6 +3034,10 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
     "lock_core_voltage": "",
     // AMD (RDNA2 and newer): offset the WHOLE core voltage/frequency curve by this many mV, negative = undervolt - AMD's voltage offset, the one LACT and Adrenalin set. Needs no clock lock: the card keeps boosting, at less voltage for every clock. Clamped to the card's own range (RDNA3 -450..0, RDNA4 -200..0) and never above 0. NVIDIA (-250..0): its driver has no such setting, so bzminer reads the card's curve and sets the core offset that undervolts by at most this many mV anywhere in the card's voltage range - about that much at the top, less lower down where the curve is steeper - and says how much typically; it replaces core_clock_offset. One value or a per-device list (CLI: --oc-core-voltage-offset)
     "core_voltage_offset": "",
+    // Dual-rail NVIDIA cards (RTX 3080/3090, 5070 Ti/5080/5090): run the crossbar (XBAR) clock at this fraction of the core clock, 0.1..1.2, e.g. "0.6" (0 = restore stock). One value or a per-device list (CLI: --oc-xbar-ratio)
+    "xbar_ratio": "",
+    // Dual-rail NVIDIA cards: lower the crossbar/MSVDD minimum voltage floor to this many mV, e.g. "675" (0 = restore stock); pair with xbar_ratio. One value or a per-device list (CLI: --oc-xbar-min-voltage)
+    "xbar_min_voltage": "",
     // Fixed duty ("60") or a temperature curve: t:<target>[<min>-<max>] for CORE temp, th:... for HOTSPOT, tm:... for MEMORY, e.g. "t:60[25-75] tm:80[50-100]". With several clauses the one demanding the most cooling wins. The fan moves about a point per second toward the target, so it settles instead of hunting. NVIDIA and AMD; an Intel card reports its fan but exposes no way to drive it (CLI: --oc-fan-speed)
     "fan_speed": "",
     // Apply the whole startup overclock this many milliseconds AFTER the pool connects, instead of at startup. A card clocked before it has a job can crash on its first launch, and a rig that never reaches its pool is never clocked. Mining only - monitoring mode has no pool and applies immediately. 0 = at startup (CLI: --oc-delay-ms)
