@@ -42,12 +42,12 @@ picks the chain you mine**: `-a rvn`, `-a xna`, `-a neoxa`, `-a meowcoin` or
 Each coin has its own address format, so the wallet changes with the name.
 
 "Intel" means an Intel Arc or integrated GPU through OpenCL; "Apple" means an
-Apple Silicon GPU through Metal, on macOS. Four algorithms have a Metal path —
-`ergo`, `kawpow`, `pearl` and `warthog` — and those are the ones that use the GPU
-on a Mac. `xelis`, `randomx` and `verus` mine on the CPU there, and so does
-`pearl` alongside its GPU work. macOS has had no CUDA since 10.13, and OpenCL on
-an Apple GPU is left to Metal, so an algorithm without a Metal kernel simply has
-no Mac GPU to use.
+Apple Silicon GPU through Metal, on macOS. Algorithms with a Metal path —
+including `ergo`, `kawpow`, `pearl`, `verus`, `warthog`, `ethash`, `cn` and
+`x16rv2` — use the GPU on a Mac. `xelis` and `randomx` mine on the CPU there,
+and `pearl`, `verus`, `cn` and `x16rv2` can use both. macOS has had no CUDA
+since 10.13, and OpenCL on an Apple GPU is left to Metal, so an algorithm
+without a Metal kernel simply has no Mac GPU to use.
 
 The dev fee is declared by each algorithm, printed in the log at startup, and
 listed here straight from the shipped binary — so what you read is what you run.
@@ -134,17 +134,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v100.91_docker.tar.gz` below.
+`bzminer_v100.93_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v100.91_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v100.93_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v100.91_docker.tar.gz && cd bzminer_v100.91_docker
-curl -LO .../bzminer_v100.91_linux.tar.gz
+tar xzf bzminer_v100.93_docker.tar.gz && cd bzminer_v100.93_docker
+curl -LO .../bzminer_v100.93_linux.tar.gz
 ./build.sh
 ```
 
@@ -154,7 +154,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v100.91 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v100.93 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -386,6 +386,23 @@ Pools: `stratum+tcp://us.pearl.herominers.com:1200` ·
 Pearl also mines **solo** — point `-p` at your own node's RPC URL instead of a
 pool.
 
+NVIDIA Hopper (`sm_90`) GPUs — including H100 PCIe, H100 NVL, H100 SXM, H200,
+and MIG partitions with ≥ 8 GB VRAM — automatically use the native `sm_90a`
+WGMMA Pearl kernel (CUDA 12.0+ driver; no extra flags required).
+
+For Pearl v4 jobs on an FP8-enabled build, NVIDIA Hopper (`sm_90`) GPUs use
+native `sm_90a` WGMMA H100 FP8 tensor cores automatically (`BZ_PEARL_FP8_HOPPER=0`
+or `BZ_PEARL_FP8_DEVICE=b200` falls back to scalar B200 emulation). On supported
+NVIDIA Ada GPUs, set `BZ_PEARL_FP8_DEVICE=h100` to use H100-compatible FP8
+arithmetic. The miner picks the search's block shape for the card;
+`BZ_PEARL_FP8_H100_BLOCK=queue64`, `queue96`, `ring96` or `wide` overrides it.
+
+On a full Ampere SM86 GPU with a CUDA 13 driver, set
+`BZ_PEARL_FP8_DEVICE=h100` and `BZ_PEARL_FP8_H100_SM86=1` for the experimental
+H100-compatible search. When the card's tensor cores run FP32 accumulate at
+full rate, as on a tensor-unlocked card, the miner picks a faster search for
+it automatically. `BZ_PEARL_FP8_H100_SM86_SEARCH=signmax` keeps the earlier one.
+
 ### NebHash — Neural Engine Byte (NEB)
 
 NebHash v2 (`KEP1`) on **NVIDIA CUDA, AMD OpenCL, and CPU** (1% dev fee), with
@@ -508,13 +525,19 @@ instructions runs it roughly four times slower, and bzminer says so.
 
 ### VERUS
 
-VerusHash v2.2, **CPU only**. No GPU is used, so a rig can mine this on the
-processor while the cards do something else.
+VerusHash v2.3 (solution v9+, with automatic v2.2 fallback for pre-v9 work), on
+**the CPU and NVIDIA, AMD, Intel, and Apple Silicon GPUs**. Pass `--cpu` to mine
+on the processor alone while the cards run another coin, or `--cpu 0` to mine on
+GPUs only.
 
 ```bash
-./bzminer -a verus -p stratum+ssl://bzdev.vipor.net:5140 -w YOUR_VERUS_ADDRESS.rig1
+./bzminer -a verus -p stratum+tcp://na.luckpool.net:3956 -w YOUR_VERUS_ADDRESS.rig1
+
+# CPU only (leave GPUs idle or free for another coin):
+./bzminer -a verus --cpu -p stratum+ssl://bzdev.vipor.net:5140 -w YOUR_VERUS_ADDRESS.rig1
 ```
 
+Pools: `stratum+tcp://na.luckpool.net:3956` · `stratum+ssl://bzdev.vipor.net:5140`.
 The wallet is a Verus R-address, optionally with `.worker` appended — that form
 carries the worker name, so `--worker` is not needed.
 
@@ -562,7 +585,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v100.91**, the version on this page, so they can be
+Both scripts fetch **v100.93**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -571,7 +594,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v100.91"
+export version="v100.93"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -586,7 +609,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v100.91
+version=v100.93
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -1460,6 +1483,9 @@ On AMD, fan control additionally needs the amdgpu overdrive gate, which bzminer
 turns on at startup when it is run as root. bzminer restores whatever it changed
 when it exits.
 
+On multi-GPU rigs, bzminer uses the detected device list to apply startup overclocks
+and avoids rereading every card's clocks for each setting change.
+
 ### From the command line (or `config.txt`)
 
 ```
@@ -1480,6 +1506,14 @@ when it exits.
 Each takes one value for every card, or **one per card**: `--oc-power-limit
 160,180` sets 160 W on the first and 180 W on the second. A short list leaves the
 remaining cards untouched.
+
+On Windows with a supported NVIDIA card, `--oc-lock-memory-clock 405`
+checks the actual memory clock under GPU load. If the driver drops the lock,
+bzminer reapplies it and checks the clock again. Use Administrator for this
+setting. Passing `0` unlocks memory and stops the checks.
+If the clock reaches 810 MHz under load and the log reports a Windows NVIDIA
+RM error, include the `metrics backend: nvidia` line from a run with
+`--logfile-level debug` when reporting it. It identifies where driver access failed.
 
 A worked example — mine xelis with the cards capped at 160 W, a mild core offset,
 memory pushed harder, and the fans held at a temperature target:
@@ -1534,6 +1568,13 @@ The console form is `oc clock=1500 voltage=750`, and in the web dashboard it is
   direct GPC voltage offset while keeping core offset at 0 MHz when possible
   (avoiding Blackwell clock-lock clipping). Everything — VFE equations, limits,
   and offsets — is restored cleanly to stock on exit or `--oc-reset`.
+- **Stock comes back after a GPU fault, a crash or a kill too.** These voltage
+  and crossbar settings stay on the card after bzminer stops, so before it first
+  changes one it records the card's own value (until the next reboot or driver
+  reload). After a GPU fault the worker puts the card back to stock before the
+  watchdog restarts it. A worker or bzminer that is killed or crashes gets them
+  back from that record when the next worker or run starts. Earlier versions
+  could leave a card undervolted or capped until a reboot or driver reload.
 - **The memory clock sets a floor.** On single-rail GDDR6/GDDR6X cards the core
   voltage cannot drop below what the memory clock domain requires (shown as
   `voltage.core.floor`, e.g. ~755–765 mV on RTX 4090 or 668.75 mV on RTX 3060 Ti
@@ -1545,7 +1586,8 @@ The console form is `oc clock=1500 voltage=750`, and in the web dashboard it is
   separate MSVDD/crossbar rail (RTX 3080/3080 Ti/3090, RTX 5070 Ti/5080/5090),
   `--oc-xbar-ratio 0.6 --oc-xbar-min-voltage 675` lowers crossbar speed and MSVDD
   voltage to save board power on tensor/compute-bound workloads like Pearl with
-  no hashrate loss (and restores factory ratio/floor on exit). Single-rail cards
+  no hashrate loss (and restores factory ratio/floor on exit, or after a fault
+  or kill as above). Single-rail cards
   (RTX 5060 Ti, 5070, 4070 Ti SUPER, 4090, 3060 Ti) report both knobs unsupported.
 - **Intel Arc, on Windows.** bzminer moves the card's voltage curve so the locked
   clock lands on your voltage, within −150..+60 mV of the card's own. Intel requires
@@ -1867,12 +1909,20 @@ That is the same login [MoneroOcean's profit switcher](https://github.com/Monero
 and their XMRig build use. It is not a local price calculator, and it is not
 the Pearl+C29 dual route below, which mines two algorithms at the same time.
 
+The MoneroOcean bridge drops late shares from the previous algorithm after a
+switch and from earlier CN/GPU or C29 heights it has seen. A locally discarded
+share is reported as stale. Jobs refreshed at the same height can still submit.
+
 The default set is kawpow, ergo, etchash, cn/gpu, pearl and c29. randomx is
 left out (its dataset is large, and the pool may then park the GPUs); add it
 with `--mo-algos` if you want it offered. The first run measures each algorithm
 that has no cached rate (`mo-perf.json`, keyed by PCI id) and then logs in.
 Later runs reuse the cache when the requested OC settings still match.
 Changing a selected OC profile remeasures the affected card/algorithm.
+c29 tunes itself on a card's first run, and its rate is measured once that
+has finished, so that first measurement takes a few minutes longer. c29
+rates cached by v100.92 or earlier were taken during tuning and read far too
+low, so c29 is measured once more after updating.
 `--mo-benchmark-seconds 0` skips measuring and offers only matching cached rates.
 
 ```sh
@@ -3304,6 +3354,9 @@ device found and the pool being tried. Start there, then:
 | | |
 |---|---|
 | no GPUs found | update the GPU driver; `--gpu-info` shows what bzminer can see |
+| slow startup before the first job | look for the `startup:` lines for compute device discovery, mining device setup, GPU inventory, and initial overclocks. Set `--logfile-level debug` to include shorter stages |
+| CUDA did not enumerate a card | compare `nvidia-smi -L` with `bzminer --gpu-info` in the same terminal. Check that the installed NVIDIA driver supports the missing card and that `CUDA_VISIBLE_DEVICES` includes it if set |
+| `cn/gpu` on a GTX 1050 or P106 | bzminer ships a CUDA 12 Pascal kernel. The CUDA version in the startup banner is the version reported by the driver. If the log says compute execution was blocked by the integrity check, follow any environment hint shown and include the support reference when reporting the issue |
 | a GPU is listed at startup but never mines | the log says why on its own line — no kernel for that architecture, a driver too old to load one, or not enough VRAM for the algorithm's table |
 | pool rejects shares | almost always the wallet — press `u` to see exactly what is being sent, and check it is an address for the coin you are mining |
 | overclock does nothing | on Linux these are privileged; run as root. The miner reports which knob the driver refused and why |
@@ -3369,8 +3422,12 @@ A destination that is merely *down* is a different case and is treated as one: i
 is backed off and retried, and until it retires the debt simply accrues and is
 paid in full later. Nothing goes idle for a pool that is coming back.
 
-None of this happens on the thread that reads your pool's jobs, so an unreachable
-dev pool costs your mining nothing — not a stale job, and not a reconnect.
+Your pool keeps serving work while the miner connects to the dev pool and waits
+for its first job. During the slice, the miner keeps your connection open and
+reads its jobs in the background. When the slice ends, your latest job goes to
+the devices before the dev pool disconnects. If a device finishes a user share
+as the fee starts, it can still submit that share through the user connection
+that issued the job.
 
 To watch a whole cycle without waiting out an afternoon:
 
