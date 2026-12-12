@@ -134,17 +134,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v100.95_docker.tar.gz` below.
+`bzminer_v100.96_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v100.95_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v100.96_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v100.95_docker.tar.gz && cd bzminer_v100.95_docker
-curl -LO .../bzminer_v100.95_linux.tar.gz
+tar xzf bzminer_v100.96_docker.tar.gz && cd bzminer_v100.96_docker
+curl -LO .../bzminer_v100.96_linux.tar.gz
 ./build.sh
 ```
 
@@ -154,7 +154,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v100.95 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v100.96 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -723,7 +723,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v100.95**, the version on this page, so they can be
+Both scripts fetch **v100.96**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -732,7 +732,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v100.95"
+export version="v100.96"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -747,7 +747,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v100.95
+version=v100.96
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -930,8 +930,110 @@ page:
   a model whose shape cannot be split evenly.
 - **The big MoE models** — GLM-5.3-Flash and DeepSeek-V4.1-Flash — run on any
   number of cards, straight from the downloaded checkpoint with no preparation
-  step. DeepSeek-V4.1 reads its Engram tables from disk as it needs them;
-  `--llm_engram_dir` points at them if they are not beside the model.
+  step. DeepSeek-V4.1 limits startup weight read-ahead to 512 MiB and releases
+  staged weight pages from its working set as it uploads on Linux and Windows.
+  Point `--llm_engram_dir` at the original table files for on-demand reads.
+  Linux checks a sample of Engram pages on SMB shares and queues cold reads.
+  For sparse misses, try `BZ_DSV41_ENG_QUEUE=exact` to check individual pages
+  and request just the missing ones. This takes extra work on warm tables.
+  The Linux inference kit's `hold_engram.py` can keep the two files open
+  through a restart so the SMB client can reuse cached pages. The OS can
+  reclaim them. A local SSD avoids the network cost on the first read.
+  Short prompts also skip index scoring when every compressed entry fits in attention.
+
+For more DeepSeek context when the weights nearly fill VRAM, set
+`BZ_DSV41_KV_HISTORY=managed` on CUDA devices with concurrent managed access.
+The driver moves compressed attention history as needed. The default is
+`device`. Choose `mapped` to keep this history in pinned host RAM. On two
+96 GiB RTX PRO 6000s, eight 262,144-token slots used 1,780 MiB of managed
+history per card and served an uncached 66,027-token prompt.
+
+For repetitive output on DeepSeek-V4.1-Flash-1017, try `BZ_DSV41_SPEC=5`
+with `--llm_slots 1` when the full target is on one rig. It looks up up to five
+possible next tokens in the current request and verifies each proposal with the
+target. It is off by default. The benefit depends on the output, and changing
+the verification batch width can change which token wins a close decision.
+
+The experimental native DSpark peer can run the 1017 draft model on a separate
+GPU while the complete target runs on one rig. Start the compatible
+draft service on a trusted private network, set `BZ_DSV41_DSPARK_PEER=host:port`
+and select a proposal cap with `BZ_DSV41_SPEC=1` through `7`. The draft
+service uses five positions by default. For seven fixed proposals, start it
+with `--draft-width 7 --fixed-depth` and set `BZ_DSV41_SPEC=7`. The default
+feature encoding is FP16. `BZ_DSV41_DSPARK_WIRE=i8` reduces network traffic.
+The peer receives token IDs and hidden states over unencrypted TCP. The
+prototype drafts within the first 1,024 committed positions and the target
+continues ordinary decoding beyond that point. The peer and its weights are
+separate from the installed miner.
+
+For a full 1017 target in a local layer pipeline, set `BZ_DSV41_PP_SPEC=1`
+with `BZ_DSV41_SPEC=1` through `7`, `--llm_pipeline true`, `--llm_slots 1`
+and `--llm_pp_pipe false`. With a DSpark peer, place layers 37 through 39 on
+the final target GPU. The verifier commits the accepted prefix on each GPU.
+On two RTX PRO 6000s with a 20/20 layer split and a remote RTX 5070 Ti,
+counting rose from about 97 to 222.5 wall tok/s with identical output. The same
+drafter reached 325.8 wall tok/s on those two target GPUs in tensor parallel.
+Changing the verification batch width can alter close greedy decisions.
+
+For a 1017 target split across two rigs, run one LAN worker and enable
+`BZ_DSV41_LAN_SPEC=1` and `BZ_DSV41_SPEC=7` on both processes. Use one
+slot, at least eight rows and eight sampled heads, and `--llm_pp_pipe false`
+on the coordinator. With native DSpark, put layers 37 through 39 on the
+worker and set its `BZ_DSV41_DSPARK_PEER` to the drafter address. Start the
+one-client drafter with `--allow` set to the worker IP. For a dedicated
+connection, `--idle-timeout 0` lets it wait through a slow target load.
+The worker and coordinator verify and commit each accepted prefix.
+
+With one serving slot, run `serve_dspark.py` on the draft host. For two to
+eight independent slots, use `serve_dspark_batch.py` on that host. To test
+five proposals with eight clients, set `BZ_DSV41_SPEC=5`, `BZ_DSV41_HEADS=64`
+and `BZ_LLM_MTP_BATCH=8` on the target. Each slot needs one sampled row for
+its seed plus one per proposal. To overlap drafting and verification when
+all eight slots are active, set `BZ_DSV41_DRAFT_COHORTS=overlap`. The target
+verifies four requests while the peer drafts for the other four. On two RTX
+PRO 6000s with a remote 5070 Ti, this raised eight-client counting from
+929–954 to 1,376 output tok/s. It also improved coding throughput and slowed
+prose. Each new request starts with its own draft history. On the same eight-slot
+service, `BZ_DSV41_OVERLAP_MIN_LIVE=4` also enables overlap at four concurrent
+requests. The default threshold is eight.
+
+For four concurrent requests, set `BZ_DSV41_OVERLAP_MIN_LIVE=4`,
+`BZ_DSV41_SPEC=7` and `BZ_DSV41_HEADS=64` with overlap enabled. The optional
+Linux DSpark peer's `serve_auto_width.py` adapts automatically with the default
+`--single-width 7 --multi-width 5`. When two pairs alternate, it starts at five
+and tries seven if the target accepts most of the proposals. It returns to
+five if verified progress per second fails to improve. Use `--pair-five` or
+`--pair-seven` to force a choice for two active lanes. Larger groups use five.
+For a dedicated target, `--idle-timeout 0` keeps the peer connection open
+between requests. The tested peer also used `--single-grouped --single-fast`
+with the kit's grouped projection patch.
+
+Set `BZ_DSV41_DSPARK_WINDOWED=1` on both the multi-slot 1017 target and the
+v2 draft peer to continue drafting after 1,024 positions. They retain recent
+features for the model's sliding attention window. On a 1,395-token prompt,
+the two PROs and remote Ti returned the same 399-token count at 188 wall tok/s
+with this option and 117 tok/s in both control runs.
+
+For Qwen3 checkpoints with the standard thinking switch, chat requests can pass
+`"chat_template_kwargs":{"enable_thinking":false}` to start the answer after an
+empty reasoning block. These checkpoints use a system message only when the
+request supplies one or calls for tools.
+
+When requests arrive together, set `BZ_LLM_BATCH_JOIN_US=2000` to give an idle
+multi-slot server up to 2 ms to collect the first batch. A full batch starts
+immediately. The default is zero, single-slot serving never waits, and active
+decoding continues at its normal pace.
+
+For a tensor-parallel Qwen model on GPUs connected by narrow PCIe links, try
+`BZ_LLM_TP_WIRE=i8`. This compresses the activations exchanged between GPUs
+on the same rig. The default exchange uses BF16. Compare representative
+answers and latency on your cards because the extra rounding can change text.
+
+For block-scaled FP8 models such as Qwen3-14B-FP8, set
+`BZ_LLM_FP8_GEMV_M4=1` on each SM120 rig to use the specialized projection
+when four rows run together. In a two-rig 32/8 layer split, this raised
+eight-client counting throughput from 438.91 to 472.31 aggregate tokens
+per second with the same answers. The option is off by default.
 
 ### Several rigs over the network
 
@@ -1422,7 +1524,28 @@ Two tabs, with a poll-interval selector (0.5s / 1s / 2s / 5s / off):
   power, and the pool/rig summary, pushed live over a WebSocket.
 
 Overclocking from the dashboard goes through the same implementation as the
-console and the command line, so the three cannot disagree.
+console and the command line, so the three cannot disagree. Press **Tune** on a
+GPU card:
+
+- The knobs come in groups — **Power & clocks**, **Voltage**, **Fan** — and only
+  the ones that card supports are shown. Hover a name for what it does. A knob
+  bzminer cannot use says why in its place (most often: not running as
+  administrator/root).
+- The power limit has a slider; a memory lock offers the clocks the card will
+  actually hold.
+- An edited box turns amber and the panel counts the changes not applied yet.
+  **Apply** (or Enter) sends only what you changed; **Discard changes** puts the
+  card's values back. Apply stays greyed out while something is invalid and says
+  what.
+- **Fan** is three buttons: **Auto** (the card's own control), **Fixed** (a
+  slider), or **Target temp** — tick core, memory and/or hotspot, give each a
+  target °C and a fan range, and set **Response** from gentle (quiet, slow) to
+  aggressive (reacts fast, holds the temperature tighter). The line beside the
+  heading says what the fan is doing right now.
+- **All N GPUs** sends the same values to every card on the rig.
+- **Copy for config.txt** copies the card's current settings as a `devices`
+  entry, because live changes last only until a restart or an algorithm switch.
+- **Reset to stock** asks first, then puts every knob and the fan back.
 
 **Start, pause and stop the miner over HTTP** — `POST /api/mining` with
 `{"action":"start"}`, `"pause"` or `"stop"`.
@@ -1560,6 +1683,7 @@ setting beside each key that has one, and `h` again closes it.
 | `m` / `M` | memory clock offset, ±50 MHz |
 | `k` / `K` | memory clock lock, through the card's own steps |
 | `w` / `W` | board power cap, ±5% of the card's range |
+| `f` / `F` | fan, ±5% (takes the card off its fan curve) |
 
 **`u` is the one to know when a pool is crediting you nothing.** It prints every
 configured pool in failover order with its url, algorithm, wallet, worker name and
@@ -1801,6 +1925,26 @@ core temperature while its memory cooks, and the second clause is what catches i
 The fan moves gradually toward the target rather than jumping, and stays inside
 the range you gave.
 
+**How hard it chases the target** is the aggressiveness, 1 to 10. The default, 5,
+moves the fan 1% per degree off target, at most 2% a second. Each step up moves
+it about 30% faster, so 10 is four times as fast and 1 about a third as fast.
+Higher holds the temperature tighter and the fan is busier; lower is quieter and
+lets the temperature drift further before catching it.
+
+```
+--oc-fan-aggressiveness 8              every curve, unless it says otherwise
+--oc-fan-speed "t:60[25-75] a:8"       this curve's own, with a:
+```
+
+In `config.txt` it is `"fan_aggressiveness": 8` under `oc` (or under an
+`oc_algos` entry, for one algorithm), or `a:8` inside any `fan_speed` — a card's
+own `devices[].fan_speed` included, which is how two cards get different ones.
+
+A fixed duty set live — from the console, the `f`/`F` keys or the dashboard —
+takes the card off its curve and holds that duty; it no longer creeps back to the
+curve a few seconds later. `oc <dev> fan=default` puts the startup curve back, and
+so does an algorithm switch or a restart.
+
 A card keeps a fan duty or a locked clock until something clears it, so a run that
 is **killed** rather than closed leaves them behind. `bzminer --oc-reset` on its
 own undoes them.
@@ -1831,6 +1975,8 @@ oc 3 memclock=810                   card 3: memory locked to 810 MHz
 oc 0 clock=1305 voltage=700 memclock=405   card 0: 1305 MHz at 700 mV, 405 MHz mem
 oc 0 xbar=0.6 xbarmv=675            card 0 (dual-rail NVIDIA): XBAR ratio 0.6, min 675 mV
 oc 0 fan=auto                       hand the fan back to the driver
+oc 0 fan=t:60[25-75] tm:85[50-100] a:7   card 0: a fan curve, live
+oc all fan=default                  every card back to its startup fan setting
 oc reset [dev|all]                  undo it
 ```
 
@@ -1840,7 +1986,9 @@ watts; `clock` and `memclock` lock the core and the memory to an absolute MHz,
 and `0` unlocks; `voltage` locks core voltage in mV (with `clock=`); `vo` is
 voltage offset in mV; `xbar` and `xbarmv` set the XBAR ratio (`0.1..1.2`) and
 XBAR/MSVDD minimum voltage (mV) on dual-rail NVIDIA GPUs; `fan` is a duty
-percentage or `auto`. A device is named by its number, by its PCI address as the
+percentage, `auto`, a curve in the `--oc-fan-speed` form (commas work in place of
+the spaces), or `default` for the curve the card was started with. A duty stops
+the curve; `oc` on its own shows which cards are on one. A device is named by its number, by its PCI address as the
 tables print it (`oc 29:0 fan=70`), or by `all`.
 
 A memory lock is only honoured at one of the clocks the board publishes as
@@ -1863,6 +2011,7 @@ the one `n` (or the device page's `←`/`→`) is aimed at, marked `>` in the ta
 | `m` / `M` | memory clock **offset**, ±50 MHz |
 | `k` / `K` | memory clock **lock**, to the card's next / previous supported state |
 | `w` / `W` | board power cap, ±5% of the card's range |
+| `f` / `F` | fan duty, ±5% — takes the card off its fan curve until `oc <dev> fan=default` |
 
 An offset and a lock are separate settings on the same domain, which is why each
 gets its own key: a locked card can still carry an offset, and `l`/`L` is the only
@@ -2842,6 +2991,9 @@ Overclocking (NVIDIA; every knob needs administrator on Windows, root on Linux):
                                     tm:<target>[<min>-<max>]  the same for MEMORY temp
                                   Both may be given - whichever wants more fan wins:
                                     --oc-fan-speed "t:60[25-75] tm:80[50-100]"
+  --oc-fan-aggressiveness <1-10>  How hard a fan curve chases its target: 1 gentle and
+                                  quiet, 10 fast (default 5). One curve can set its own
+                                  with a:<n>: --oc-fan-speed "t:60[25-75] a:8"
   --oc-accept-intel-waiver        Intel Arc: you accept Intel's overclock waiver (a shorter life for
                                   the card), which Intel requires before any voltage change
   --oc-power-tuner                NVIDIA: undervolt at the locked core clock for TH/W, giving up at
@@ -3123,7 +3275,8 @@ Settings (set in config.txt, or with --set <path>=<value>):
   oc.core_voltage_offset     AMD (RDNA2 and newer): offset the WHOLE core voltage/frequency curve by this many mV, negative = undervolt - AMD's voltage offset, the one LACT and Adrenalin set. Needs no clock lock: the card keeps boosting, at less voltage for every clock. Clamped to the card's own range (RDNA3 -450..0, RDNA4 -200..0) and never above 0. NVIDIA (-250..0): its driver has no such setting, so bzminer reads the card's curve and sets the core offset that undervolts by at most this many mV anywhere in the card's voltage range - about that much at the top, less lower down where the curve is steeper - and says how much typically; it replaces core_clock_offset. One value or a per-device list (CLI: --oc-core-voltage-offset)
   oc.xbar_ratio              Dual-rail NVIDIA cards (RTX 3080/3090, 5070 Ti/5080/5090): run the crossbar (XBAR) clock at this fraction of the core clock, 0.1..1.2, e.g. "0.6" (0 = restore stock). One value or a per-device list (CLI: --oc-xbar-ratio)
   oc.xbar_min_voltage        Dual-rail NVIDIA cards: lower the crossbar/MSVDD minimum voltage floor to this many mV, e.g. "675" (0 = restore stock); pair with xbar_ratio. One value or a per-device list (CLI: --oc-xbar-min-voltage)
-  oc.fan_speed               Fixed duty ("60") or a temperature curve: t:<target>[<min>-<max>] for CORE temp, th:... for HOTSPOT, tm:... for MEMORY, e.g. "t:60[25-75] tm:80[50-100]". With several clauses the one demanding the most cooling wins. The fan moves about a point per second toward the target, so it settles instead of hunting. NVIDIA and AMD; an Intel card reports its fan but exposes no way to drive it (CLI: --oc-fan-speed)
+  oc.fan_speed               Fixed duty ("60") or a temperature curve: t:<target>[<min>-<max>] for CORE temp, th:... for HOTSPOT, tm:... for MEMORY, e.g. "t:60[25-75] tm:80[50-100]". With several clauses the one demanding the most cooling wins. The fan moves about a point per second toward the target, so it settles instead of hunting; add a:<1-10> to set how hard it chases (see fan_aggressiveness). NVIDIA and AMD; an Intel card reports its fan but exposes no way to drive it (CLI: --oc-fan-speed)
+  oc.fan_aggressiveness      How hard a fan curve chases its target, 1 (gentle: slow and quiet, about a third of the default rate) to 10 (aggressive: about four times it, for a card that runs close to its limit). 0 = the default, 5: about a point of fan per degree off target per second, at most two points a second. A curve's own a:<n> wins over this; no effect on a fixed duty. Live: the dashboard's Tune panel and the console (oc 0 fan=t:60[25-75],a:8) (CLI: --oc-fan-aggressiveness)
   oc.delay_ms                Apply the whole startup overclock this many milliseconds AFTER the pool connects, instead of at startup. A card clocked before it has a job can crash on its first launch, and a rig that never reaches its pool is never clocked. Mining only - monitoring mode has no pool and applies immediately. 0 = at startup (CLI: --oc-delay-ms)
   oc.reset                   null = on an algorithm switch, reset a card this run overclocked (a card with no OC asked of it is never touched); false = preserve external OC; true = reset before applying OC (CLI: --oc-reset [true|false])
   oc.accept_intel_waiver     Intel Arc: accept Intel's overclock waiver, which Intel requires before any VOLTAGE change (lock_core_voltage). Intel records that YOU accept a shorter life for the card; bzminer never accepts it for you, and without this the voltage knob stays refused (CLI: --oc-accept-intel-waiver)
@@ -3476,8 +3629,10 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
     "xbar_ratio": "",
     // Dual-rail NVIDIA cards: lower the crossbar/MSVDD minimum voltage floor to this many mV, e.g. "675" (0 = restore stock); pair with xbar_ratio. One value or a per-device list (CLI: --oc-xbar-min-voltage)
     "xbar_min_voltage": "",
-    // Fixed duty ("60") or a temperature curve: t:<target>[<min>-<max>] for CORE temp, th:... for HOTSPOT, tm:... for MEMORY, e.g. "t:60[25-75] tm:80[50-100]". With several clauses the one demanding the most cooling wins. The fan moves about a point per second toward the target, so it settles instead of hunting. NVIDIA and AMD; an Intel card reports its fan but exposes no way to drive it (CLI: --oc-fan-speed)
+    // Fixed duty ("60") or a temperature curve: t:<target>[<min>-<max>] for CORE temp, th:... for HOTSPOT, tm:... for MEMORY, e.g. "t:60[25-75] tm:80[50-100]". With several clauses the one demanding the most cooling wins. The fan moves about a point per second toward the target, so it settles instead of hunting; add a:<1-10> to set how hard it chases (see fan_aggressiveness). NVIDIA and AMD; an Intel card reports its fan but exposes no way to drive it (CLI: --oc-fan-speed)
     "fan_speed": "",
+    // How hard a fan curve chases its target, 1 (gentle: slow and quiet, about a third of the default rate) to 10 (aggressive: about four times it, for a card that runs close to its limit). 0 = the default, 5: about a point of fan per degree off target per second, at most two points a second. A curve's own a:<n> wins over this; no effect on a fixed duty. Live: the dashboard's Tune panel and the console (oc 0 fan=t:60[25-75],a:8) (CLI: --oc-fan-aggressiveness)
+    "fan_aggressiveness": 0,
     // Apply the whole startup overclock this many milliseconds AFTER the pool connects, instead of at startup. A card clocked before it has a job can crash on its first launch, and a rig that never reaches its pool is never clocked. Mining only - monitoring mode has no pool and applies immediately. 0 = at startup (CLI: --oc-delay-ms)
     "delay_ms": 0,
     // null = on an algorithm switch, reset a card this run overclocked (a card with no OC asked of it is never touched); false = preserve external OC; true = reset before applying OC (CLI: --oc-reset [true|false])
