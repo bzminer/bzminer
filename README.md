@@ -21,13 +21,13 @@ Join us on Discord: https://discord.gg/NRty3PCVdB
 | `neoxa` (or `kawpow`) | Neoxa | 1% | NVIDIA · AMD · Intel · Apple | A Ravencoin fork built around gaming and in-game reward tokens. |
 | `meowcoin` (or `kawpow`) | Meowcoin | 1% | NVIDIA · AMD · Intel · Apple | A community-run Ravencoin fork with the same asset layer. |
 | `clore` (or `kawpow`) | Clore | 1% | NVIDIA · AMD · Intel · Apple | A Ravencoin fork whose coin pays for time on a GPU-rental marketplace. |
-| `nebhash`, `neb`, `nebhash2`, `nebhash-v2`, `neb_kepler`, `nebhash_kepler`, `neb_tess`, `nebhash_tess` | Neural Engine Byte (NEB) | 1% | NVIDIA · AMD · CPU | Neural Engine Byte (NEB), proof-of-work neural network training over exoplanet light curves. Supports regular mining (Kepler + TESS with optional automatic per-slot OC), Kepler-only (`neb_kepler`), TESS-only (`neb_tess`), true parallel dual mining with Pearl on NVIDIA RTX 30/40/50 series (`--a1 nebhash --a2 pearl` / `start_neb_pearl`), and priority switching with Pearl (`--a1 neb_tess --a2 pearl`). A NEB bech32m address (neb1..., 62 characters). |
+| `nebhash`, `neb`, `nebhash2`, `nebhash-v2`, `neb_kepler`, `nebhash_kepler`, `neb_tess`, `nebhash_tess` | Neural Engine Byte (NEB) | 1% | NVIDIA · AMD · CPU | Neural Engine Byte (NEB), proof-of-work neural network training over exoplanet light curves. Supports regular mining (Kepler + TESS with optional automatic per-slot OC), Kepler-only (`neb_kepler`), TESS-only (`neb_tess`), true parallel dual mining with Pearl on NVIDIA RTX 30/40/50 series (`--a1 nebhash --a2 pearl` / `start_neb_pearl`), and priority switching with Pearl (`--a1 neb_tess --a2 pearl`, until NEB block 30420; after it every job is a combined ticket and NEB mines full time). A NEB bech32m address (neb1..., 62 characters). |
 | `nexa` | — | 2% | — | — |
 | `pearl`, `pearlhash` | Pearl | 2% | NVIDIA · AMD · Intel · Apple · CPU | A zk proof-of-work chain: every share is a STARK proof, so it is far heavier per hash than an ordinary algorithm and the hashrate numbers look small. Also mines solo against your own node. Wallet addresses start with 'prl1'. |
 | `quantus` | Quantus | 2% | NVIDIA · AMD · Intel Battlemage · CPU | A post-quantum proof-of-work chain. Its hash is Poseidon2 over the 64-bit Goldilocks field, which is arithmetic rather than memory work, so it runs on the GPU and the CPU alike. Also mines solo against your own node. Wallet addresses start with 'q' and are 49 characters long. |
 | `randomx`, `rx/0`, `xmr`, `monero`, `zeph`, `zephyr`, `sal`, `salvium` | Monero, Zephyr, Salvium | 1% | NVIDIA · AMD · CPU | A privacy chain that hides sender, receiver and amount by default. RandomX (rx/0) is deliberately CPU-friendly and ASIC-hostile; it runs on a GPU too, but slower than the CPU beside it. A Monero address. The worker name is a separate --worker argument, not a suffix on the address. |
 | `sha256d` | — | none | NVIDIA · AMD · Intel · CPU | The open-source SDK example: a complete algorithm plugin - CPU and GPU kernels, pool-stratum scaffold, bench job source. Not worth mining; SHA-256d is ASIC territory. |
-| `verus` | VERUS | 1% | CPU | A hybrid proof-of-work / proof-of-stake chain with an identity and currency protocol on top. VerusHash v2.2 is CPU-only by design. A Verus R-address. The worker name is a separate --worker argument, not a suffix on the address. |
+| `verus`, `verushash` | VERUS | 1% | NVIDIA · AMD · Intel · Apple · CPU | A hybrid proof-of-work / proof-of-stake chain with an identity and currency protocol on top. VerusHash v2.3 (solution v9 and later, since the December 4, 2026 fork) mines on the CPU and GPUs; older work still mines v2.2. A Verus R-address. The worker name is a separate --worker argument, not a suffix on the address. |
 | `warthog` | Warthog | 2% | NVIDIA · AMD · Intel · Apple **and** CPU | A chain whose janushash proof-of-work is deliberately split across both processors: the GPU filters sha256t and the CPU runs VerusHash over the same nonces. Neither half finds anything alone. Wallet addresses are 48 hex characters. |
 | `x16rv2`, `bcbo`, `bitcoboost` | BitcoBoost | 1% | NVIDIA · AMD · Intel · Apple · CPU | BitcoBoost, a Bitcoin Core fork mined with X16RV2. A BitcoBoost bech32 address (bb1q...). The pool pays it directly in the block's coinbase; there is no account to register. |
 | `xelis` | XELIS | 1% | NVIDIA · AMD · Intel · CPU | A privacy-oriented BlockDAG with encrypted balances and homomorphic transfers. Wallet addresses start with 'xel:'. |
@@ -134,17 +134,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v100.93_docker.tar.gz` below.
+`bzminer_v100.95_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v100.93_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v100.95_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v100.93_docker.tar.gz && cd bzminer_v100.93_docker
-curl -LO .../bzminer_v100.93_linux.tar.gz
+tar xzf bzminer_v100.95_docker.tar.gz && cd bzminer_v100.95_docker
+curl -LO .../bzminer_v100.95_linux.tar.gz
 ./build.sh
 ```
 
@@ -154,7 +154,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v100.93 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v100.95 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -383,12 +383,17 @@ Pools: `stratum+tcp://us.pearl.herominers.com:1200` ·
 `stratum+tcp://prl-us.kryptex.network:7048` ·
 `stratum+tcp://pearl-cpu-eu1.luckypool.io:3370`.
 
+On direct Pearl Stratum connections, BzMiner reconnects or tries the next
+configured pool if a share has been pending for a minute and the pool has sent
+no messages for that time. The log identifies the silent connection.
+
 Pearl also mines **solo** — point `-p` at your own node's RPC URL instead of a
 pool.
 
 NVIDIA Hopper (`sm_90`) GPUs — including H100 PCIe, H100 NVL, H100 SXM, H200,
 and MIG partitions with ≥ 8 GB VRAM — automatically use the native `sm_90a`
-WGMMA Pearl kernel (CUDA 12.0+ driver; no extra flags required).
+WGMMA Pearl kernel (any CUDA 12 driver; no extra flags required). The tuned
+H100 profiles need a CUDA 13 driver (R580 or newer).
 
 For Pearl v4 jobs on an FP8-enabled build, NVIDIA Hopper (`sm_90`) GPUs use
 native `sm_90a` WGMMA H100 FP8 tensor cores automatically (`BZ_PEARL_FP8_HOPPER=0`
@@ -411,17 +416,45 @@ NebHash alternates between two network slots with very different hardware
 profiles:
 
 - **Kepler (slot 0):** compute- and cache-bound; benefits from locking NVIDIA
-  memory down (`mem=810`) so more power budget goes to core clocks.
+  memory down (`mem=810`) so more power budget goes to core clocks. RTX 40-series
+  cards differ: see [NebHash on RTX 40-series](#nebhash-on-rtx-40-series-the-kernel-and-two-overclocks).
 - **TESS (slot 1):** much higher hashrate and memory-bandwidth-sensitive;
   benefits from higher memory clocks (`mem=5001` on RTX 30/40 series,
   `mem=7001` on RTX 50-series Blackwell GDDR7).
+
+#### NEB 1.1.0: the combined ticket from block 30420
+
+From main-network block **30420** (about 2026-12-09 15:00 UTC) there are no
+Kepler or TESS jobs any more. Every job is a **combined ticket**: each attempt
+runs both models and is scored by one hash over the two results. This release
+mines it on NVIDIA, AMD and the CPU. **Earlier bzminer releases stop finding
+shares at that block, so update before it.**
+
+The hashrate on screen drops at the fork. An attempt now costs about what a
+Kepler attempt did (NVIDIA cards land at about 80% of their old Kepler rate), so
+the TESS peaks are gone. The network difficulty follows the attempt rate; the
+reward and the block spacing do not change. Each block brings a new model for one
+of the two datasets, so every block the miner rebuilds that dataset's lookup
+tables: under a second to a few seconds on NVIDIA, longer on AMD, then mining
+resumes on its own.
+
+What each mode does from block 30420:
+
+| Mode | From block 30420 |
+|---|---|
+| `-a nebhash` | Mines the combined ticket. Nothing to change. |
+| `-a nebhash` + `--oc-algo neb_kepler ... --oc-algo neb_tess ...` | Combined jobs run on the **`neb_kepler`** clocks, since every attempt is bound by the Kepler model: memory `810` on NVIDIA, which on an RTX 3090 cut power without costing hashrate (the same rate with memory at 810 and at stock, at a quarter less board power). RTX 40-series cards differ: there memory `810` costs hashrate, see [NebHash on RTX 40-series](#nebhash-on-rtx-40-series-the-kernel-and-two-overclocks). `--oc-algo nebhash ...` gives combined jobs clocks of their own. |
+| `-a neb_tess` / `-a neb_kepler` | There are no single-dataset jobs left to wait for, so each mines the combined ticket like `-a nebhash`; the log says so once. |
+| `--a1 neb_tess --a2 neb_kepler` | Every job counts as live for the first algorithm, so only pool 1 is mined. Use `-a nebhash` on one pool. |
+| `--a1 nebhash --a2 pearl` (`start_neb_pearl`) | Keeps parallel dual mining: the combined ticket runs beside Pearl. |
+| `--a1 neb_tess --a2 pearl` | Every job counts as live for NebHash, so it mines NebHash all the time and Pearl gets no turn. To mine both coins, use the parallel dual on NVIDIA RTX 30/40/50 series. |
 
 #### Which NebHash mode to use
 
 | Mode | Command / Script | When to use it |
 |---|---|---|
 | **Regular NebHash** | `-a nebhash` (`start_nebhash`) | Simplest setup. Mines both Kepler and TESS on one pool; ideal for AMD rigs, CPU, or stock NVIDIA cards. |
-| **Regular + per-slot OC** | `-a nebhash --oc-algo neb_kepler ... --oc-algo neb_tess ...` | **Best for NVIDIA rigs mining NEB full-time.** One pool connection, zero reconnects, zero duplicate VRAM — automatically drops memory to `810` on Kepler and raises it on TESS. |
+| **Regular + per-slot OC** | `-a nebhash --oc-algo neb_kepler ... --oc-algo neb_tess ...` | **Best for NVIDIA rigs mining NEB full-time.** One pool connection, zero reconnects, zero duplicate VRAM — automatically drops memory to `810` on Kepler and raises it on TESS. RTX 40-series cards differ on memory `810`: see [NebHash on RTX 40-series](#nebhash-on-rtx-40-series-the-kernel-and-two-overclocks). |
 | **TESS only** | `-a neb_tess` | Mines only TESS (slot 1) and parks idle during Kepler windows. Use when testing TESS or pairing with an external workload. |
 | **Kepler only** | `-a neb_kepler` | Mines only Kepler (slot 0) and parks idle during TESS windows. Use when dedicating a core-tuned / low-memory rig strictly to Kepler. |
 | **TESS on Pool 1 + Kepler on Pool 2** | `--a1 neb_tess --a2 neb_kepler --p1 ... --p2 ...` | Mines each slot to a **different pool or wallet** with full VRAM release and automatic per-slot OC on every switch. |
@@ -437,6 +470,8 @@ profiles:
 
 # 2. Regular NebHash with automatic per-slot memory clocks (RTX 30/40 series)
 #    On RTX 50-series (Blackwell GDDR7), use mem=7001 for neb_tess instead of mem=5001.
+#    On RTX 40-series cards memory 810 costs hashrate on a combined job:
+#    see "NebHash on RTX 40-series" below.
 ./bzminer -a nebhash -p stratum+ssl://us-neb.2miners.com:19494 \
   -w neb1YOUR_NEB_ADDRESS_HERE --worker rig1 \
   --oc-algo neb_kepler mem=810 --oc-algo neb_tess mem=5001
@@ -477,6 +512,86 @@ Pools: `stratum+ssl://us-neb.2miners.com:19494` ·
 `stratum+tcp://stratum-eu2.suprnova.cc:7804` (Suprnova). Accepted `-a` names: `nebhash`, `neb`,
 `nebhash2`, `nebhash-v2`, `neb_kepler`, `nebhash_kepler`, `neb_tess`,
 `nebhash_tess`.
+
+#### NebHash on RTX 40-series: the kernel and two overclocks
+
+RTX 40-series cards have a combined-ticket kernel of their own from this
+release. On an RTX 4090, the one card it was measured on, it gave 8 to 11% more
+hashrate than the previous kernel at the same settings. That was measured in
+December 2026 on Kepler models with 30 to 31% of their samples active; on a
+denser model (40% active) one pair of runs measured 7%.
+
+RTX 30-series and RTX 50-series cards use the same kernel. At stock settings,
+in the same kind of test (the same jobs for both kernels, every share verified
+by the pool, the two kernels taking turns), it gave:
+
+| card | hashrate | hashrate per watt |
+|---|---|---|
+| RTX 3090 | +6.7% | +6.9% |
+| RTX 3060 (12 GB) | +3.4% | +3.4% |
+| RTX 5070 Ti | +5.6% | +8.4% |
+
+RTX 50-series cards use it with an R570/R575 driver too, but there it gains
+less: in the kernels built for those drivers it measured the same hashrate as
+the previous kernel and about 4% more hashrate per watt. Other NVIDIA cards (RTX 20-series, A100,
+CMP cards, H100, B200) keep the previous kernel: on the one CMP 170HX measured
+it was 0.8% slower, and the others were not measured.
+
+bzminer selects the kernel by itself. Each job's `nebhash combined tables ready`
+log line prints the density of the model (`Kepler active`) and says which kernel
+runs:
+
+- the line ends in `lean kernel`: the new kernel is in use;
+- the line ends in `lean kernel, not parking (...)`: the new kernel is in use in
+  a slightly slower form, with the same results;
+- the line ends in `lean kernel not used (...)`: the job's tables do not fit the
+  new kernel, and the previous one runs;
+- the line has none of these endings: the previous kernel runs. That is the case
+  on the other cards named above and in dual mining.
+
+The hashrate follows the network's current Kepler model, block by block: one RTX
+4090 at one setting did 1.72 GH/s on one model and 2.02 GH/s on the next.
+Compare settings, or miners, on the same blocks.
+
+On these cards memory at `810` is an efficiency setting, not a free one. On an
+RTX 4090 at a 2000 MHz core lock it cost 5.5% of the hashrate (with a standard
+error of 1.6%, from four mining runs) and saved 25 W, which is 5.7% more
+hashrate per watt; a kernel bench at the same lock measured 2.7% less hashrate
+and 17 W less. `5001` keeps the full rate. The table above gives an RTX 3090
+measurement in which memory `810` cost no hashrate; that does not carry over to
+these cards.
+
+```bash
+# RTX 4090, hashrate: lock the core, undervolt under the lock, memory 5001, fan 100%
+./bzminer -a nebhash -p stratum+ssl://us-neb.2miners.com:19494 \
+  -w neb1YOUR_NEB_ADDRESS_HERE --worker rig1 \
+  --oc-lock-core-clock 2450 --oc-lock-core-voltage 890 --oc-lock-memory-clock 5001 \
+  --oc-fan-speed 100 --oc-delay-ms 30000
+
+# RTX 4090, efficiency: core lock 2000 MHz at 775 mV, memory 810
+./bzminer -a nebhash -p stratum+ssl://us-neb.2miners.com:19494 \
+  -w neb1YOUR_NEB_ADDRESS_HERE --worker rig1 \
+  --oc-lock-core-clock 2000 --oc-lock-core-voltage 775 --oc-lock-memory-clock 810 \
+  --oc-delay-ms 30000
+```
+
+Measured on one RTX 4090 against a test pool that verifies every share, all on
+the same three blocks: the hashrate command gave 1.84 GH/s at 386 W (one run,
+2026-12-11) where the card at stock gave 1.70 GH/s at 395 W (one run,
+2026-12-10), and the efficiency command gave 1.41 to 1.43 GH/s at 215 to 219 W
+(three runs, 2026-12-11). In one of those three runs bzminer reported the
+voltage lock as `partly applied` and held the card at 780 mV instead of 775 mV.
+
+The efficiency setting is not this card's limit. It runs 50 MHz slower and 25 mV
+higher than the last point that ran clean on a kernel bench during development
+(2050 MHz at 750 mV), and the highest clock that holds at 775 mV was not
+searched.
+
+Both commands are one card's values. The lowest voltage that runs clean differs
+from card to card: start 20 mV higher and step down. Keep a
+`--oc-lock-core-clock` on whenever a core voltage or a positive core offset is
+set, so that a light load cannot run the clock away, and use `--oc-delay-ms` so
+that the overclock goes in once the card is mining.
 
 ### BitcoBoost (BCBO) — X16RV2
 
@@ -541,6 +656,29 @@ Pools: `stratum+tcp://na.luckpool.net:3956` · `stratum+ssl://bzdev.vipor.net:51
 The wallet is a Verus R-address, optionally with `.worker` appended — that form
 carries the worker name, so `--worker` is not needed.
 
+For a Windows rig with discrete AMD cards, put this batch file beside `bzminer.exe`
+and replace `YOUR_VERUS_ADDRESS` with your wallet address.
+
+```bat
+@echo off
+cd /d "%~dp0"
+bzminer.exe -a verus -p stratum+tcp://na.luckpool.net:3960 -w YOUR_VERUS_ADDRESS.RX470x4 --pass x --amd --cpu 0 --igpu 0 -O log
+pause
+```
+
+`--amd` selects AMD GPUs, `--cpu 0` disables CPU mining, and `--igpu 0`
+excludes the APU's integrated graphics. The startup log still identifies the CPU
+and reports that CPU mining is disabled. BzMiner bundles a native Verus kernel
+built for the Adrenalin 19.12.1 Windows OpenCL driver on Ellesmere cards such as
+the RX 470, RX 480, RX 570, and RX 580. The startup log reports which kernel each
+card loads. If a card is missing from Windows Device Manager or the startup log
+shows a kernel load failure, check the driver installed for that card and try a
+newer AMD driver compatible with your rig.
+
+Accepted `-a` names (and `"algo"` values in `config.txt`): `verus`, `verushash`.
+When the first job arrives the log says which VerusHash it is hashing, e.g.
+`mining VerusHash 2.3 (block solution v9)`.
+
 ### Warthog
 
 Needs a GPU **and** the CPU together. The GPU filters sha256t and the CPU runs
@@ -585,7 +723,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v100.93**, the version on this page, so they can be
+Both scripts fetch **v100.95**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -594,7 +732,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v100.93"
+export version="v100.95"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -609,7 +747,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v100.93
+version=v100.95
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -1507,11 +1645,17 @@ Each takes one value for every card, or **one per card**: `--oc-power-limit
 160,180` sets 160 W on the first and 180 W on the second. A short list leaves the
 remaining cards untouched.
 
-On Windows with a supported NVIDIA card, `--oc-lock-memory-clock 405`
+`--oc-delay-ms 30000` holds the whole startup overclock back until the pool has
+connected, plus that many milliseconds: a card clocked before it has a job can
+crash on its first launch. With it, a rig that never reaches its pool is never
+clocked. `0`, the default, applies the overclock at startup. The option takes
+one value for the whole rig, not one per card.
+
+On Windows and Linux with a supported NVIDIA card, `--oc-lock-memory-clock 405`
 checks the actual memory clock under GPU load. If the driver drops the lock,
-bzminer reapplies it and checks the clock again. Use Administrator for this
-setting. Passing `0` unlocks memory and stops the checks.
-If the clock reaches 810 MHz under load and the log reports a Windows NVIDIA
+bzminer reapplies it and checks the clock again. Run as Administrator (Windows)
+or root/`sudo` (Linux) for this setting. Passing `0` unlocks memory and stops
+the checks. If the clock reaches 810 MHz under load and the log reports an NVIDIA
 RM error, include the `metrics backend: nvidia` line from a run with
 `--logfile-level debug` when reporting it. It identifies where driver access failed.
 
@@ -1661,6 +1805,17 @@ A card keeps a fan duty or a locked clock until something clears it, so a run th
 is **killed** rather than closed leaves them behind. `bzminer --oc-reset` on its
 own undoes them.
 
+In monitoring mode (`--dmon`), where no card is mining, the overclock, the fan
+curve and `--oc-reset` go to every card **your device selection keeps in**.
+`--devices` / `device_select`, `--nvidia 0` / `--amd 0` / `--intel 0` and
+`devices[].enabled: false` leave a card alone there exactly as they keep it from
+mining, and the log names each card it left alone. So `bzminer --dmon --oc-reset
+--intel 0` puts the NVIDIA and AMD cards back to stock and does not touch an Arc.
+With no selection, every card is reset. In this mode name cards by **pci id**
+(`--devices 23:0,2a:0`) or type (`--devices nvidia`), not by number: monitoring
+does not number cards the way mining does, so a number selects nothing there, and
+`--devices !2` leaves every card alone rather than guess which one you meant.
+
 ### Live, from the console
 
 Press `c`, then:
@@ -1733,9 +1888,26 @@ pool-hashrate column it derives from accepted shares.
 | `ethash`, `etchash` | memory bandwidth, almost entirely | memory offset first, then take the power limit down hard — every hash is 8 KB of DAG reads, so the core spends most of its time waiting and the clock buys very little |
 | `kawpow` | memory, with a real core component | memory offset, and a core **lock** rather than a big offset: KawPow's power draw is spiky and boost wanders |
 | `xelis` | memory | memory offset, power limit down; the core buys little |
+| `quantus` | integer compute | tune core clock and voltage, and lock memory low on GeForce. The CMP 170HX 40 GB automatically uses one CUDA stream with 16M batches. |
 | `pearl` | compute (Tensor / INT) | lock memory down (`405` or `810` MHz), lock core clock + core voltage (`--oc-lock-core-clock` + `--oc-lock-core-voltage`), and on dual-rail NVIDIA cards lower XBAR (`--oc-xbar-ratio 0.6 --oc-xbar-min-voltage 675`) |
 | `warthog` | both halves at once | leave the GPU near stock and give the CPU room — the verus stage is what the tuner balances against, and a card pushed until it throttles drags the whole pair down |
-| `randomx`, `verus` | CPU cache and memory | nothing here applies; see [`--cpu_threads`](#how-much-of-the-cpu-mines) |
+| `randomx`, `verus` on the CPU | CPU cache and memory | nothing here applies; see [`--cpu_threads`](#how-much-of-the-cpu-mines) |
+
+On a Linux 40 GB CMP 170HX, requesting a 1410 MHz core with a 180 W power limit delivered 411.78 MH/s of verified Quantus work at 178.88 W. The card averaged 1393 MHz core under the cap and held 1215 MHz HBM. For lower power, a 990 MHz core lock with the factory 250 W limit delivered 296.23 MH/s at 79.96 W. The card held 990/1215 MHz throughout all six comparison windows.
+
+On the same rig, the RTX 3070 Ti held 1350/405 MHz with a 675 mV core-voltage request and the RTX 3060 held 1320/405 MHz at a requested 650 mV. Their loaded voltages measured 681 and 656 mV. Together with the 990 MHz CMP, these settings delivered 751.46 MH/s of pool-verified work at 188.99 W of total GPU board power.
+
+For higher hashrate on that rig, the RTX 3070 Ti, CMP 170HX and RTX 3060 requested 1890/1410/2025 MHz core with power limits of 200/180/150 W. Both GeForces used 405 MHz memory. Their offsets reached +210 and +195 MHz respectively, in stages under load. Across four runs the sealed Linux build from `b277945a1` delivered 1,094.99 MH/s at 490.43 W.
+
+The Intel Battlemage Quantus kernel includes a fix for intermittently missed shares. The G21 kernel also uses shorter field arithmetic. A Windows Arc B570 averaged 81.94 MH/s of verified work at 100.76 W with a +300 MHz core offset.
+
+Quantus now prepares part of each new pool job on the CPU for Arc B570 and B580, GeForce RTX 30-series Ampere (SM86), and RTX 40-series Ada cards. The miner selects this path automatically. Its effect on accepted hashrate depends on how often the pool sends a new job. The bundled Battlemage and CUDA zero-sum kernels also retain valid share candidates that the previous target check could discard.
+
+On the desktop GeForce RTX 5060 Ti, RTX 5070 and RTX 5070 Ti, Quantus automatically uses a CUDA kernel with shorter carry chains in the twelve-element field sum. A separate local-pool comparison on doc-rig1’s RTX 5060 Ti explicitly selected each kernel and set 128-thread blocks and 32M nonces per batch at 2,872 MHz core and 810 MHz memory. The updated kernel delivered 342.7 MH/s at 136.1 W against the previous kernel’s 307.4 MH/s at 131.5 W. Both rates are based on verified shares.
+
+On an RTX 3060 Ti using one mining instance and one CUDA stream, Quantus reads the first 32 candidate nonces along with the result count. The host can verify small result sets as soon as that transfer completes. To test this mode on the card by itself, use `--set quantus.double_buffer=false`. This setting applies to the whole miner process.
+
+When you use `--duplicate-devices` with Quantus, each mining instance advances its own nonce range. This fixes duplicate shares that could occur when a CUDA launch searched more nonces than the host had reserved. On the tested Windows rig with an Arc B570, use one instance per GPU. The Intel display driver reset with additional instances active, including when only the GeForce cards had copies.
 
 Two rules that hold everywhere: **cap power before you raise clocks** — an
 efficiency gain is usually a watt saved, not a megahertz added — and **change one
@@ -1757,7 +1929,14 @@ the rig keeps mining**.
 ```
 
 Set the temperature limit first. It works on every card, and hardware in trouble —
-a failing 12VHPWR connector included — gets hot.
+a failing 12VHPWR connector included — gets hot. It is checked against the hotter
+of the core and hotspot temperatures.
+
+The same keys work in `config.txt` (`"safety": { "max_temp_c": 85 }`); a value given
+on the command line wins over the file. The startup log says what is in force
+(`safety: auto-pause a GPU that sustains temp>85C for 15s`). A paused card logs
+`SAFETY: paused ...`, its row reads `Safety-paused: temp 86.0C > 85.0C` with no
+hashrate, and `SAFETY: resumed` follows once it has cooled.
 
 There are 12VHPWR current limits too (`safety.max_current_a`, and per-pin
 `safety.max_pin_current_a` / `safety.max_pin_imbalance_a`), but they need sensors
@@ -2123,8 +2302,8 @@ a flag sits on the line means nothing — only its number does.** A second `--p1
 a *failover* pool for algorithm 1, not a second algorithm. `start_multi_algo` in
 your download is this, filled in.
 
-**GPUs on one coin, the CPU on another** — the common case, since `verus` and
-`randomx` are CPU-only and `ergo` and `kawpow` are GPU-only:
+**GPUs on one coin, the CPU on another** — the common case, since `randomx` is
+CPU-only and `ergo` and `kawpow` are GPU-only:
 
 ```bash
 ./bzminer -a ergo,randomx \
@@ -3354,10 +3533,13 @@ device found and the pool being tried. Start there, then:
 | | |
 |---|---|
 | no GPUs found | update the GPU driver; `--gpu-info` shows what bzminer can see |
+| the miner keeps restarting (`worker restarted after ...`) | that line says how the worker ended, and on Windows it spells the exit code out (`code=-1073740791 [0xC0000409 fast-fail - ...]`). A crash report with the failing thread's stack sits just above it in the log file, headed `===== bzminer worker crash =====`: send that part of the log. A `0xC0000409` with no report above it ended before any handler could run - a failed stack check, or a failure inside another vendor's DLL such as the GPU driver - and Windows does not record it either, so include your driver version and what was mining. When the web dashboard or API was in use, the line also says which requests were being answered (`web requests in flight: GET /api/oc ...`, or the last one and how long before the exit it finished): say whether a dashboard tab or a monitoring tool was open |
 | slow startup before the first job | look for the `startup:` lines for compute device discovery, mining device setup, GPU inventory, and initial overclocks. Set `--logfile-level debug` to include shorter stages |
 | CUDA did not enumerate a card | compare `nvidia-smi -L` with `bzminer --gpu-info` in the same terminal. Check that the installed NVIDIA driver supports the missing card and that `CUDA_VISIBLE_DEVICES` includes it if set |
 | `cn/gpu` on a GTX 1050 or P106 | bzminer ships a CUDA 12 Pascal kernel. The CUDA version in the startup banner is the version reported by the driver. If the log says compute execution was blocked by the integrity check, follow any environment hint shown and include the support reference when reporting the issue |
 | a GPU is listed at startup but never mines | the log says why on its own line — no kernel for that architecture, a driver too old to load one, or not enough VRAM for the algorithm's table |
+| Windows: some cards say `device allocation failed` while they show VRAM free | Windows reserves room in RAM + page file for all the GPU memory a miner allocates, so a rig with many cards and little RAM runs out of that before the cards run out of VRAM. Set a fixed page file (System → Advanced system settings → Performance → Advanced → Virtual memory) of at least the per-GPU figure the error line gives, times the number of cards. A fixed size works better than "system managed", which grows too late for startup |
+| which NVIDIA driver | a CUDA 12 driver is enough: R525 or newer, and R570 or newer for RTX 50 series. A CUDA 13 driver (R580 or newer) adds a few faster kernels — Pearl on the RTX 4090 and H100, Quantus on RTX 30 series and the RTX 4090 — and is required for datacenter Blackwell (B200, B300) and for LLM inference on RTX 50 series. On an older driver those cards mine with their standard kernel instead |
 | pool rejects shares | almost always the wallet — press `u` to see exactly what is being sent, and check it is an address for the coin you are mining |
 | overclock does nothing | on Linux these are privileged; run as root. The miner reports which knob the driver refused and why |
 | dashboard not reachable | check `http_address` is not `127.0.0.1` (the default `0.0.0.0` listens on every interface) and that the rig's firewall allows port 4014 |
