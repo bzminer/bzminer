@@ -134,17 +134,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v100.96_docker.tar.gz` below.
+`bzminer_v100.97_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v100.96_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v100.97_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v100.96_docker.tar.gz && cd bzminer_v100.96_docker
-curl -LO .../bzminer_v100.96_linux.tar.gz
+tar xzf bzminer_v100.97_docker.tar.gz && cd bzminer_v100.97_docker
+curl -LO .../bzminer_v100.97_linux.tar.gz
 ./build.sh
 ```
 
@@ -154,7 +154,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v100.96 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v100.97 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -366,6 +366,14 @@ A zk proof-of-work: every share is a STARK proof, so it is far heavier per hash
 than an ordinary algorithm and the hashrate numbers look small by comparison.
 That is normal — judge it by accepted shares.
 
+On a dedicated RTX 3060 12 GB, Pearl V3 can use up to 12 CPU threads per
+card to prepare the next matrix search while the GPU mines. This starts
+automatically on Windows and Linux x64 with AVX2, POPCNT and at least
+14 available logical processors for the first card. Each additional card
+needs 12 more. The GPU continues using X8 while preparation runs behind.
+Set `BZ_PEARL_K3=0` before starting bzminer to keep X8 and reduce CPU use.
+The efficiency shown for the GPU excludes CPU power.
+
 ```bash
 ./bzminer -a pearl -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET --worker rig1
 
@@ -400,7 +408,17 @@ native `sm_90a` WGMMA H100 FP8 tensor cores automatically (`BZ_PEARL_FP8_HOPPER=
 or `BZ_PEARL_FP8_DEVICE=b200` falls back to scalar B200 emulation). On supported
 NVIDIA Ada GPUs, set `BZ_PEARL_FP8_DEVICE=h100` to use H100-compatible FP8
 arithmetic. The miner picks the search's block shape for the card;
-`BZ_PEARL_FP8_H100_BLOCK=queue64`, `queue96`, `ring96` or `wide` overrides it.
+`BZ_PEARL_FP8_H100_BLOCK=queue64`, `queue96`, `ring96`, `slot64`, `slot96`,
+`slot96r`, `slot96rp` or `wide` overrides it. The RTX 4090 uses `slot96rp`.
+
+On an FP8-enabled build, the GeForce RTX 5070 Ti automatically uses the tuned
+Blackwell B200 search when the card has enough free VRAM.
+During standalone mining, the tuned RTX 5060 Ti 8 GB, 5070, 5070 Ti and
+RTX PRO 6000 Blackwell profiles generate inputs in alternating groups of
+16 values. This can lower board power or sustain higher clocks at the
+same power limit. The input change does not adjust clocks or fans.
+CUDA B200 mining uses less PCIe traffic and CPU time to build and check share
+proofs.
 
 On a full Ampere SM86 GPU with a CUDA 13 driver, set
 `BZ_PEARL_FP8_DEVICE=h100` and `BZ_PEARL_FP8_H100_SM86=1` for the experimental
@@ -723,7 +741,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v100.96**, the version on this page, so they can be
+Both scripts fetch **v100.97**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -732,7 +750,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v100.96"
+export version="v100.97"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -747,7 +765,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v100.96
+version=v100.97
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -807,8 +825,9 @@ page itself:
 
 Any other Hugging Face repo can be typed in, and it loads if it is a **safetensors**
 checkpoint with a `tokenizer.json`, one of the architectures in the table below, and
-weights in a format that architecture takes: compressed-tensors int7/int8 per channel
-or fp8 for the dense models, EXL3 for the large MoE models. Unquantised bf16 weights
+weights in a format that architecture takes: compressed-tensors int7/int8 per channel,
+fp8, or native FITQ v1 (`.fitq` INT8 Tensor Core trellis) for both dense models and
+DeepSeek-V4.1-Flash MoE, and EXL3 for the large MoE models. Unquantised bf16 weights
 run on the CPU path only. GGUF, CTranslate2 and AWQ files are **not** read — a
 `.gguf` download will not work here. The chat models read text only. Gated
 repositories need a token, either in the page's token box or with `--llm_hf_token`.
@@ -828,7 +847,7 @@ them, is a mismatch worth stopping for.
 | Gemma 3, text-only | `gemma3_text` | works |
 | Qwen3.8-27B, hybrid with built-in speculative decoding | `qwen3_5` | works — EXL3, W4A8, W8A8 or fp8 |
 | GLM-5.3-Flash, 151 GiB MoE | `glm5_next` | works — EXL3, on [several GPUs](#several-gpus-in-one-rig) or [several rigs](#several-rigs-over-the-network) |
-| DeepSeek-V4.1-Flash, 377 GiB MoE | `deepseek_v41` | works — EXL3, on [several GPUs](#several-gpus-in-one-rig) or [several rigs](#several-rigs-over-the-network) |
+| DeepSeek-V4.1-Flash, 377 GiB MoE | `deepseek_v41` | works — EXL3 or native FITQ v1 (`.fitq`), on [several GPUs](#several-gpus-in-one-rig) or [several rigs](#several-rigs-over-the-network) |
 | Qwen3.8-Flash-Next | `qwen4_exp` | works — fp8, on one rig |
 | OmniEVIE-4B, image / video / text search | — | works — see [Image, video and text search](#image-video-and-text-search-omnievie-4b) |
 | Qwen3-30B-A3B and other Qwen3 MoE | `qwen3_moe` | refused — no expert routing |
@@ -930,8 +949,19 @@ page:
   a model whose shape cannot be split evenly.
 - **The big MoE models** — GLM-5.3-Flash and DeepSeek-V4.1-Flash — run on any
   number of cards, straight from the downloaded checkpoint with no preparation
-  step. DeepSeek-V4.1 limits startup weight read-ahead to 512 MiB and releases
-  staged weight pages from its working set as it uploads on Linux and Windows.
+  step. DeepSeek-V4.1 supports intra-rig tensor parallelism across 2, 4, or 8 GPUs
+  for both EXL3 and native FITQ v1 (`.fitq`) checkpoints (with balanced rotated
+  column-split MoE via `BZ_DSV41_MOE_TP=1`, live-verified direct PCIe/NVLink P2P
+  VRAM all-reduce via `BZ_DSV41_P2P=auto`, automatic full-duplex pipelined CPU-L3
+  AVX2 reduction via `BZ_DSV41_XCHG_MODE=auto` when P2P is unavailable, and
+  INT8 wire compression via `BZ_DSV41_XCHG_WIRE=auto|i8|bf16`), and automatically
+  switches homogeneous 4/8-GPU rigs on narrow `x1`/`x2` mining risers to an INT8
+  multi-cohort speculative layer pipeline (`BZ_LLM_PIPELINE=1` / `BZ_LLM_TP=1`
+  override). It limits startup weight read-ahead to 512 MiB and evicts uploaded weight shard pages from the Linux OS
+  page cache (`BZ_LLM_EVICT_UPLOAD=1`) so a 200+ GiB checkpoint stays well within
+  modest host RAM (e.g. ~3 GiB used on 32 GiB rigs). When spare VRAM is available, hot Engram rows
+  are automatically cached on-GPU (`BZ_DSV41_ENG_VRAM_MB=auto`), and Linux host
+  Engram page-cache growth can be capped with `BZ_DSV41_ENG_MAX_RAM_MB`.
   Point `--llm_engram_dir` at the original table files for on-demand reads.
   Linux checks a sample of Engram pages on SMB shares and queues cold reads.
   For sparse misses, try `BZ_DSV41_ENG_QUEUE=exact` to check individual pages
@@ -948,7 +978,18 @@ The driver moves compressed attention history as needed. The default is
 96 GiB RTX PRO 6000s, eight 262,144-token slots used 1,780 MiB of managed
 history per card and served an uncached 66,027-token prompt.
 
-For repetitive output on DeepSeek-V4.1-Flash-1017, try `BZ_DSV41_SPEC=5`
+For DeepSeek-V4.1-Flash-1017 checkpoints that include `mtp.0..2` draft weights
+(both EXL3 and native FITQ v1 `.fitq`), bzminer includes a **native in-process CUDA
+DSpark MTP speculative drafter** (`BZ_DSV41_DSPARK=auto`, enabled automatically across
+single-GPU, `TP=2/4/8`, and local `PP=2..8` multi-cohort pipelines when spare VRAM
+permits, proposing up to 7 drafts for 1–2 sequences/cohort and 5 for wider batches,
+with zero external Python server or TCP roundtrips). Set
+`BZ_DSV41_DSPARK=mapped` on tight multi-GPU rigs (such as 2× 96 GiB) to keep the
+MTP weights in pinned zero-copy host RAM while keeping only ~15–25 MiB of KV rings
+and scratch in VRAM, `BZ_DSV41_DSPARK=0` to disable, or `BZ_DSV41_DSPARK_CONF`
+(default `0.50`) to tune the confidence cutoff.
+
+For repetitive output on DeepSeek-V4.1-Flash-1017 without MTP weights, try `BZ_DSV41_SPEC=5`
 with `--llm_slots 1` when the full target is on one rig. It looks up up to five
 possible next tokens in the current request and verifies each proposal with the
 target. It is off by default. The benefit depends on the output, and changing
@@ -966,9 +1007,11 @@ prototype drafts within the first 1,024 committed positions and the target
 continues ordinary decoding beyond that point. The peer and its weights are
 separate from the installed miner.
 
-For a full 1017 target in a local layer pipeline, set `BZ_DSV41_PP_SPEC=1`
+For a full 1017 target in a local layer pipeline without embedded `mtp.*` weights
+(using context-lookup proposals or an external `BZ_DSV41_DSPARK_PEER`), set `BZ_DSV41_PP_SPEC=1`
 with `BZ_DSV41_SPEC=1` through `7`, `--llm_pipeline true`, `--llm_slots 1`
-and `--llm_pp_pipe false`. With a DSpark peer, place layers 37 through 39 on
+and `--llm_pp_pipe false` (checkpoints with `mtp.0..2` enable multi-slot pipelined
+local verification automatically). With a DSpark peer, place layers 37 through 39 on
 the final target GPU. The verifier commits the accepted prefix on each GPU.
 On two RTX PRO 6000s with a 20/20 layer split and a remote RTX 5070 Ti,
 counting rose from about 97 to 222.5 wall tok/s with identical output. The same
@@ -1313,12 +1356,12 @@ Worth knowing about four of them:
   threads. The quickest way to confirm a setting actually took.
 - **`tbs`** is the *measured* average time between shares found — what a device
   delivers, as opposed to the `est. tbs` its difficulty predicts.
-- **`poolhr`** is the pool's credited rate as a percentage of the miner's own:
-  **100%** means the pool is crediting exactly what your rig reports, below means
-  it is finding fewer shares than its hashrate implies, above means luck has run
-  your way. It is the number to watch if a miner looks fast but pays badly. Expect
-  it to swing over minutes and settle over hours — it is computed from accepted
-  shares, so a short run says very little.
+- **`poolhr`** adds up the work represented by accepted user shares and divides
+  by uptime. The percentage below it compares that rate with the recent
+  **`hr`**. Add **`avghr`** to compare both rates over the whole run. A pool's
+  website may use a different time window. Check the share count as well.
+  At a fixed 9.01 PH per share, a 48.5 TH/s Pearl card expects about 23 shares
+  in 71 minutes. Two fewer shares move the estimate down by about 4.2 TH/s.
 - **`poolinfo`** is the pool's own column: height, difficulty, estimated time
   between shares and latency, one per row. Warthog leaves it out by default
   because its status column carries the rig summary and wants the width; name it
@@ -1684,6 +1727,7 @@ setting beside each key that has one, and `h` again closes it.
 | `k` / `K` | memory clock lock, through the card's own steps |
 | `w` / `W` | board power cap, ±5% of the card's range |
 | `f` / `F` | fan, ±5% (takes the card off its fan curve) |
+| `r` / `R` | fan curve aggressiveness, ±1 (the card stays on its curve) |
 
 **`u` is the one to know when a pool is crediting you nothing.** It prints every
 configured pool in failover order with its url, algorithm, wallet, worker name and
@@ -1939,6 +1983,9 @@ lets the temperature drift further before catching it.
 In `config.txt` it is `"fan_aggressiveness": 8` under `oc` (or under an
 `oc_algos` entry, for one algorithm), or `a:8` inside any `fan_speed` — a card's
 own `devices[].fan_speed` included, which is how two cards get different ones.
+While it mines, `r` / `R` moves the selected card's aggressiveness up or down
+by one; the card stays on its curve, and `oc <dev> fan=default` goes back to
+the startup setting.
 
 A fixed duty set live — from the console, the `f`/`F` keys or the dashboard —
 takes the card off its curve and holds that duty; it no longer creeps back to the
@@ -2012,6 +2059,7 @@ the one `n` (or the device page's `←`/`→`) is aimed at, marked `>` in the ta
 | `k` / `K` | memory clock **lock**, to the card's next / previous supported state |
 | `w` / `W` | board power cap, ±5% of the card's range |
 | `f` / `F` | fan duty, ±5% — takes the card off its fan curve until `oc <dev> fan=default` |
+| `r` / `R` | fan curve aggressiveness, ±1 (1 gentle … 10 aggressive) — the card stays on its curve |
 
 An offset and a lock are separate settings on the same domain, which is why each
 gets its own key: a locked card can still carry an offset, and `l`/`L` is the only
@@ -2132,9 +2180,9 @@ too high and you will wait a long time for enough shares to mean anything. As a
 rule aim for a share every few seconds: Pearl on a big GPU wants `25000000000000`
 (25T). One the algorithm's client cannot use is replaced, and the log says so.
 
-**The pool-hashrate column is what to trust.** Accepted shares × the work each is
-worth ÷ seconds is a rate the miner cannot flatter — compare it against the
-displayed hashrate, and if the two disagree for long, one of them is lying.
+**Compare accepted work over the same interval.** A low share count makes
+`poolhr` noisy. If a gap persists after many shares, check for rejected or
+stale shares, connection changes and time spent without a job.
 
 Each benchmark job is held for ten minutes by default so that a memory-hard kernel
 is not thrown away mid-batch every time the job refreshes, which would make
@@ -3696,6 +3744,9 @@ device found and the pool being tried. Start there, then:
 | Windows: some cards say `device allocation failed` while they show VRAM free | Windows reserves room in RAM + page file for all the GPU memory a miner allocates, so a rig with many cards and little RAM runs out of that before the cards run out of VRAM. Set a fixed page file (System → Advanced system settings → Performance → Advanced → Virtual memory) of at least the per-GPU figure the error line gives, times the number of cards. A fixed size works better than "system managed", which grows too late for startup |
 | which NVIDIA driver | a CUDA 12 driver is enough: R525 or newer, and R570 or newer for RTX 50 series. A CUDA 13 driver (R580 or newer) adds a few faster kernels — Pearl on the RTX 4090 and H100, Quantus on RTX 30 series and the RTX 4090 — and is required for datacenter Blackwell (B200, B300) and for LLM inference on RTX 50 series. On an older driver those cards mine with their standard kernel instead |
 | pool rejects shares | almost always the wallet — press `u` to see exactly what is being sent, and check it is an address for the coin you are mining |
+| Pearl pool rate trails the miner | Compare `poolhr` with `avghr` over the same run. Check for reconnects and shares waiting for a reply. A CUDA device needs one completed search to estimate interrupted work, so the rate may take longer to appear if jobs change rapidly at startup. |
+| Pearl shares arrive late after a job change | The RTX 3060 can stop obsolete work even when early submission is unavailable. It can send proofs during a search with queueing disabled. CUDA retries failed early proofs on the device and reuses smaller buffers when pinned memory is scarce. If the final result copy fails, bzminer reads the completed batch again. On Windows, RTX 30 series cards use a high-resolution timer when available to check for job changes. |
+| Pearl shares stay pending after a disconnect | Pending means the miner never received a verdict. Check that worker on the pool website. If uploads stall repeatedly, try a different pool region. On supported Windows and Linux connections, bzminer asks TCP to time out after 15 seconds of unacknowledged data. This does not limit the time a pool can spend verifying a delivered proof. |
 | overclock does nothing | on Linux these are privileged; run as root. The miner reports which knob the driver refused and why |
 | dashboard not reachable | check `http_address` is not `127.0.0.1` (the default `0.0.0.0` listens on every interface) and that the rig's firewall allows port 4014 |
 | warthog finds nothing | it needs both a GPU and the CPU; check neither is disabled |
