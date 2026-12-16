@@ -11,6 +11,7 @@ Join us on Discord: https://discord.gg/NRty3PCVdB
 |---|---|---|---|---|
 | `bramring` | — | none | — | — |
 | `c29` | Tari | 1% | NVIDIA, Intel Arc Battlemage, AMD | Tari Cuckaroo29: 29-bit graph, chained SipHash block64, 42-edge cycles. Requires approximately 10 GiB free VRAM. Automatic optimization and measured performance qualification are RTX 3090-specific; other supported NVIDIA devices retain reference settings. CPU mining is not implemented. Not interchangeable with C29AE, C29D, C29Z or C29S. |
+| `cfx`, `octopus`, `conflux` | Conflux | 1% | NVIDIA · AMD · Intel | Octopus uses a growing DAG. When it exceeds GPU memory, CUDA can store up to 2 GiB in system RAM and OpenCL can generate missing nodes on demand. Both reduce hashrate. BzMiner checks each candidate on the CPU. Replace the entire placeholder with your Core Space mainnet address including the cfx: prefix. Use --worker for the rig name. Never enter recovery words or wallet passwords. |
 | `cn/gpu` (or `cn`) | Conceal | 1% | NVIDIA · AMD · Intel · Apple · CPU | A privacy chain with on-chain deposits and interest, on CryptoNight-GPU since its 2021 fork. |
 | `cn/gpu` (or `cn`) | Ryo | 1% | NVIDIA · AMD · Intel · Apple · CPU | The chain CryptoNight-GPU was written for; mined here through MoneroOcean. |
 | `ergo` | Ergo | 1% | NVIDIA · AMD · Intel · Apple | A smart-contract proof-of-work chain built on an extended UTXO model. Autolykos v2 is memory-hard: it builds a ~2 GB table in VRAM before it can mine, so a card needs the room for it. Wallet addresses start with '9'. |
@@ -31,6 +32,7 @@ Join us on Discord: https://discord.gg/NRty3PCVdB
 | `warthog` | Warthog | 2% | NVIDIA · AMD · Intel · Apple **and** CPU | A chain whose janushash proof-of-work is deliberately split across both processors: the GPU filters sha256t and the CPU runs VerusHash over the same nonces. Neither half finds anything alone. Wallet addresses are 48 hex characters. |
 | `x16rv2`, `bcbo`, `bitcoboost` | BitcoBoost | 1% | NVIDIA · AMD · Intel · Apple · CPU | BitcoBoost, a Bitcoin Core fork mined with X16RV2. A BitcoBoost bech32 address (bb1q...). The pool pays it directly in the block's coinbase; there is no account to register. |
 | `xelis` | XELIS | 1% | NVIDIA · AMD · Intel · CPU | A privacy-oriented BlockDAG with encrypted balances and homomorphic transfers. Wallet addresses start with 'xel:'. |
+| `zecnero`, `zmr`, `rx/zecnero2`, `randomx/zecnero2`, `rx/zmr2`, `randomzecnero`, `rx/zecnero`, `randomx/zecnero`, `rx/zmr` | Zecnero | 1% | CPU | A shielded Orchard privacy chain mined on the CPU with RandomX v2 (`rx/zecnero2`, Argon2d salt `ZecneroRX\x01`, 384-instruction VM programs, 4-round AES register mixing and Blake2b-256 PoW commitments). A lowercase Zecnero Unified Address (`nu1...`, 107 characters) or transparent coinbase address (`N1...`). The worker name is passed via --worker. |
 
 **Warthog needs both a GPU and the CPU.** Neither half finds anything alone, so
 disabling either one stops the rig. Every other algorithm mines on whichever of
@@ -44,7 +46,7 @@ Each coin has its own address format, so the wallet changes with the name.
 "Intel" means an Intel Arc or integrated GPU through OpenCL; "Apple" means an
 Apple Silicon GPU through Metal, on macOS. Algorithms with a Metal path —
 including `ergo`, `kawpow`, `pearl`, `verus`, `warthog`, `ethash`, `cn` and
-`x16rv2` — use the GPU on a Mac. `xelis` and `randomx` mine on the CPU there,
+`x16rv2` — use the GPU on a Mac. `xelis`, `randomx` and `zecnero` mine on the CPU there,
 and `pearl`, `verus`, `cn` and `x16rv2` can use both. macOS has had no CUDA
 since 10.13, and OpenCL on an Apple GPU is left to Metal, so an algorithm
 without a Metal kernel simply has no Mac GPU to use.
@@ -76,6 +78,7 @@ nothing else to download and no plugins folder to manage.
 
 Inside: the binary, a launcher per algorithm (`start_xelis.sh` / `.bat` and so
 on), `start_oc_example` with copy-pasteable overclocking & undervolting examples,
+`start_oc_sweep` for [finding a mining overclock](#find-a-mining-overclock-with-an-oc-sweep),
 `start_multi_algo` for mining two at once in one miner (Pearl on the GPUs,
 RandomX on the CPU: `--a1 pearl --a2 randomx --p1 ... --p2 ...`), `start_pearl_c29` for
 the automatic NVIDIA/AMD shared-GPU route using MoneroOcean (`--a1 pearl --a2 c29`),
@@ -134,17 +137,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v100.97_docker.tar.gz` below.
+`bzminer_v100.98_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v100.97_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v100.98_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v100.97_docker.tar.gz && cd bzminer_v100.97_docker
-curl -LO .../bzminer_v100.97_linux.tar.gz
+tar xzf bzminer_v100.98_docker.tar.gz && cd bzminer_v100.98_docker
+curl -LO .../bzminer_v100.98_linux.tar.gz
 ./build.sh
 ```
 
@@ -154,7 +157,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v100.97 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v100.98 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -285,6 +288,54 @@ password:
   -w 4YOUR_MONERO_WALLET --pass "rig1~autolykos2"
 ```
 
+### Conflux (CFX) — Octopus
+
+Use `-a cfx`, `-a octopus` or `-a conflux` on NVIDIA GPUs from Ampere
+onward (CUDA) or on AMD and Intel GPUs (OpenCL). The same launcher
+works on all three. Intel requires a driver with SPIR-V 1.2 support.
+
+At stage 309 the DAG alone takes **8.83 GiB per GPU**. It grows by
+about 16 MiB every 524,288 blocks. Allow extra room for the light cache
+and work buffers. If the DAG exceeds free GPU memory, mining runs
+**much more slowly**.
+
+* On NVIDIA, BzMiner can keep up to 2 GiB per GPU in pinned system RAM
+  on Linux and Windows. It leaves at least 2 GiB of available RAM at
+  allocation time. The log shows the memory split. PCIe speed matters,
+  especially on risers.
+* On AMD and Intel, BzMiner caches part of each page and generates the
+  rest as needed. The log shows how many of the four nodes per page fit.
+  Zero means all four are generated on demand.
+
+```bash
+./bzminer -a cfx -p stratum+tcp://cfx.kryptex.network:7027 -w cfx:YOUR_CFX_ADDRESS_HERE --pass x --worker rig1
+```
+
+Edit `start_cfx.bat` on Windows or `start_cfx.sh` on Linux. Replace the
+entire placeholder with your [Core Space mainnet receiving address](https://doc.confluxnetwork.org/docs/general/mine-stake/mine/external-mining-software/),
+including the `cfx:` prefix. Set a unique `--worker` name for each rig. BzMiner
+sends `wallet/worker` to Kryptex automatically. Leave
+`--pass x` as written in the launcher. **Never enter your wallet password or
+recovery words.** The **1% dev fee** mines CFX on [Kryptex](https://pool.kryptex.com/en/cfx).
+
+Run `./bzminer -a cfx --bench` to test the GPU without a wallet or pool.
+On CUDA, start with the default of 4,194,304 nonces per batch. Try
+`--intensity 256` for up to 16,777,216 nonces per batch. With the full
+DAG on a GeForce RTX 30 or 50 series card, BzMiner can divide this
+larger batch between two CUDA streams. This lets it check for a new
+job before finishing the entire batch. On the desktop RTX 3060, this
+mode checks for job changes every 262,144 nonces or sooner. It can
+increase CPU use. Compare accepted work and
+power over several hours before keeping the change.
+
+On AMD Radeon Pro VII and Instinct MI50/MI60 cards using the native
+`gfx906` kernel with a full DAG, the default allows up to 524,288 nonces
+per launch. This can raise board power and hotspot temperature. If cooling
+is limited, start with `--intensity 1` for 65,536 nonces per launch and
+check temperatures after warm-up. Try `--intensity 2` for 131,072 nonces
+if cooling allows. On a mixed rig, set `devices[].intensity` for the
+individual card.
+
 ### Ethash and etchash — Ethereum Classic, EthereumPoW
 
 **NVIDIA, AMD and Apple Silicon**, and **memory-hard**: both build a DAG in VRAM
@@ -292,6 +343,11 @@ before they can mine — several gigabytes of it, growing with the chain — so 
 is a pause at startup while it is generated, and again each time the chain crosses
 an epoch. A card without the room is reported and skipped rather than quietly
 producing nothing.
+
+On older AMD OpenCL drivers, Ethash and etchash automatically select a native
+kernel for `Ellesmere` (including RX 470 and RX 480), `Tonga` or `Spectre`.
+These kernels work without SPIR-V 1.4 and split the DAG into buffers of up to
+1 GiB each. The whole DAG must still fit in VRAM with 256 MiB to spare.
 
 **The `-a` name picks the chain, and it is not interchangeable.** Ethash and
 etchash are the same algorithm, but ECIP-1099 halved Ethereum Classic's epoch, so
@@ -366,13 +422,28 @@ A zk proof-of-work: every share is a STARK proof, so it is far heavier per hash
 than an ordinary algorithm and the hashrate numbers look small by comparison.
 That is normal — judge it by accepted shares.
 
-On a dedicated RTX 3060 12 GB, Pearl V3 can use up to 12 CPU threads per
-card to prepare the next matrix search while the GPU mines. This starts
-automatically on Windows and Linux x64 with AVX2, POPCNT and at least
-14 available logical processors for the first card. Each additional card
-needs 12 more. The GPU continues using X8 while preparation runs behind.
-Set `BZ_PEARL_K3=0` before starting bzminer to keep X8 and reduce CPU use.
-The efficiency shown for the GPU excludes CPU power.
+When mining Pearl V3 by itself, eligible RTX 30 and 40 series cards with
+at least 7 GiB of memory can use K3. On Windows and Linux x64, K3 requires
+AVX2, POPCNT and at least eight available logical processors. It reserves
+6 to 32 CPU workers per card and leaves two logical processors free.
+The GPU mines on X8 while waiting for a plan or if there are too few
+workers. Set `BZ_PEARL_K3=0` before starting bzminer to stay on X8 and
+reduce CPU use. GPU efficiency excludes CPU power.
+
+K3 skips redundant calculations when planning matrix products. CPUs with
+AVX-512 also hash zero rows in batches. The RTX 4070 Ti SUPER (66 SMs)
+and desktop RTX 4090 (128 SMs) use the new K3 kernel and reuse each plan
+across four sets of rows.
+This saves CPU work on long jobs and uses about 48 MiB more GPU memory
+and 72 MiB more system memory per card. K3 delays the next plan until
+the current one is nearly finished. If the CPU cannot verify that the
+intermediate sums fit the kernel's range, mining continues on X8.
+
+For long jobs on the desktop 4090, `BZ_PEARL_K3_BMULT=16` reuses each plan
+across 16 sets of columns. This was the setting in our power tests.
+The default is six or eight on that card and four on the 4070 Ti SUPER.
+Larger values require more memory and take longer to prepare when
+the pool changes jobs.
 
 ```bash
 ./bzminer -a pearl -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET --worker rig1
@@ -656,6 +727,32 @@ always faster: each one wants 2 MB of cache, so past roughly *L3 size ÷ 2 MB* t
 compete — see [`--cpu_threads`](#how-much-of-the-cpu-mines). A CPU without AES
 instructions runs it roughly four times slower, and bzminer says so.
 
+### Zecnero — ZMR
+
+**CPU only.** `-a zmr`, `-a zecnero`, `-a rx/zecnero2`, `-a randomx/zecnero2`,
+`-a rx/zmr2` and `-a randomzecnero` all select it (legacy `-a rx/zecnero` is
+also supported).
+
+```bash
+./bzminer -a zmr -p stratum+tcp://zmr.rabidmining.com:9033 -w nu1YOUR_ZECNERO_WALLET --worker rig1
+```
+
+Pools: `stratum+tcp://zmr.rabidmining.com:9033` (plus regional `na-east-zmr`,
+`na-west-zmr`, `eu-zmr`, `asia-zmr.rabidmining.com:9033` and solo `:9034`) ·
+`stratum+ssl://stratum.zecnero.org:3334` · `stratum+tcp://zmr.ariabrain.com:3394` ·
+`stratum+tcp://zmr.suprnova.cc:8394`.
+
+Zecnero runs RandomX v2 (`rx/zecnero2`, 384-instruction VM programs, 4-round
+per-iteration AES register mixing, Zecnero's `ZecneroRX\x01` Argon2d salt and
+Blake2b-256 PoW commitments) through native x86-64 (SSE2, AVX2/BMI2,
+AVX-512/VAES) and ARM64 (Apple Silicon and Linux AArch64) JIT compilers. Like
+RandomX, it wants **2080 MB for its dataset (replicated per NUMA socket) plus
+2 MB per mining thread** on huge pages, plus Administrator/PawnIO (Windows) or
+`sudo` (Linux) for hardware-prefetcher MSR tuning. Zecnero Orchard Unified
+Addresses (`nu1...`) use BIP-350 Bech32m and must be lowercase; if an accidental
+mixed-case `Nu1...` address is passed, bzminer verifies the lowercase Bech32m
+checksum and normalizes it automatically.
+
 ### VERUS
 
 VerusHash v2.3 (solution v9+, with automatic v2.2 fallback for pre-v9 work), on
@@ -686,10 +783,15 @@ pause
 
 `--amd` selects AMD GPUs, `--cpu 0` disables CPU mining, and `--igpu 0`
 excludes the APU's integrated graphics. The startup log still identifies the CPU
-and reports that CPU mining is disabled. BzMiner bundles a native Verus kernel
-built for the Adrenalin 19.12.1 Windows OpenCL driver on Ellesmere cards such as
-the RX 470, RX 480, RX 570, and RX 580. The startup log reports which kernel each
-card loads. If a card is missing from Windows Device Manager or the startup log
+and reports that CPU mining is disabled. BzMiner bundles native Verus kernels for
+AMD's legacy OpenCL driver (Windows Adrenalin, or amdgpu-pro on Linux and HiveOS)
+on these older cards:
+
+- Polaris: RX 470, RX 480, RX 570, RX 580, RX 590, RX 460, RX 560
+- Fiji: R9 Fury, R9 Fury X, R9 Nano
+- Tonga: R9 285, R9 380, R9 380X
+
+The startup log reports which kernel each card loads. If a card is missing from Windows Device Manager or the startup log
 shows a kernel load failure, check the driver installed for that card and try a
 newer AMD driver compatible with your rig.
 
@@ -741,7 +843,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v100.97**, the version on this page, so they can be
+Both scripts fetch **v100.98**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -750,7 +852,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v100.97"
+export version="v100.98"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -765,7 +867,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v100.97
+version=v100.98
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -1266,14 +1368,90 @@ All of them work in `config.txt` too, written at the top level:
 
 A flag on the command line beats the same key in the file.
 
+## Earnings
+
+bzminer estimates what each card earns a day and what is left after electricity.
+It knows the card's hashrate and power, and looks up the coin's price, network
+difficulty and block reward every three hours. The
+[profit guide](https://www.bzminer.com/guides/earnings/) walks through all of it.
+
+```bash
+./bzminer -a pearl -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET --electricity-cost 0.13
+```
+
+### Where to see it
+
+- The mining table gets a **profit/day** column, with the rig's total below it.
+- Press **`o`** for the **`earnings`** screen: revenue, power cost and profit per
+  card, a day and since the start, energy used, and each coin's price, difficulty
+  and block reward.
+- The `device` screen shows the same for one card.
+- The web dashboard has an **Earnings** tab, and a profit column under **Mining**.
+- **Saved sweeps** in the dashboard's **OC Sweep** tab shows every overclock past
+  sweeps tried, with the profit of each.
+
+Revenue is the coins the card finds in a day times their price, after the dev fee and
+your pool fee. Power cost is the power the card reports for 24 hours. Profit is
+revenue less power cost.
+
+### Options
+
+| Option | What it does |
+|---|---|
+| `--electricity-cost` | Your price per kWh. Without it bzminer shows revenue instead of profit. The sample scripts come with `0.13`: put your own there. |
+| `--currency` | Currency for prices and for `--electricity-cost`, default `USD`. |
+| `--earnings-interval` | Minutes between lookups, default 180. At least 30, so a farm does not overload the sites that publish the figures. `0` turns the lookups off. |
+| `--earnings-coin` | The coin you mine when several share the algorithm, such as `rvn` for `kawpow`. bzminer also recognizes the coin's name in the pool address. Separate several with commas. |
+| `--pool-fee`, `--psu-efficiency` | Percentages to take into account. Defaults: no pool fee, 100% efficiency. |
+| `--coin-price`, `--coins-per-th`, `--revenue-per-th` | Your own figures in place of the looked-up ones, for a run with one algorithm. |
+
+In `config.txt` the prices and fees are shared with the OC sweep:
+
+```json
+{
+  "sweep": { "electricity": 0.13, "currency": "USD", "pool_fee": 1, "psu_efficiency": 92 },
+  "earnings": { "interval": 180, "coin": "rvn" }
+}
+```
+
+On Hive OS and mmpOS, put `--electricity-cost 0.13` in the extra arguments.
+
+### Which coins
+
+`--list-coins` shows the coins bzminer can price. These algorithms are shared by
+several, so name yours with `--earnings-coin` unless the pool address does:
+
+| Algorithm | Use one of |
+|---|---|
+| `kawpow` | `rvn`, `xna`, `neox`, `mewc` |
+| `ethash` | `ethw`, `octa` |
+| `randomx` | `xmr`, `zeph` |
+| `cn/gpu` | `ryo`, `ccx` |
+
+Some cards show power cost but no revenue. Warthog pays for GPU and CPU together,
+and MoneroOcean's algorithm switching picks the algorithm itself and pays in Monero.
+For a coin that is not listed, such as Zecnero, give `--revenue-per-th`.
+
+### Good to know
+
+- These are estimates, not your pool balance: luck moves real payouts up and down.
+- Only the power the cards report is counted, not the rest of the PC.
+- The totals start at zero with each run.
+- Figures come from WhatToMine, or the BitcoBoost explorer and NonKYC for BCBO, and
+  exchange rates from Coinbase. A lookup sends no wallet, worker name or hardware
+  details, and uses your [SOCKS5 proxy](#mining-through-a-socks5-proxy) if you set one.
+- The last figures are kept in `coin-prices.txt`, so restarting does not look them up
+  again. A failed lookup keeps the earlier ones and is tried again after 10 minutes.
+
 ## Console output modes
 
-Four screens, all compiled in, all showing the same run. Press **`o`** to cycle
+Five screens, all compiled in, all showing the same run. Press **`o`** to cycle
 through them, or start on one with **`-o <name>`** (`--output` in full).
 
 | screen | what it shows |
 |---|---|
 | [`tui`](#tui--the-dashboard) | boxed dashboard: devices, shares, pool state, scrollable log pane. **The default whenever there is a terminal** |
+| [`earnings`](#earnings) | the same dashboard with what each card earns and costs in place of the mining tables |
 | [`log`](#log--the-scrolling-log) | plain scrolling log, with the device table reprinted every 30s. **The default when output is redirected** |
 | [`monitor`](#monitor--the-sensor-table) | one dense sensors table, `nvidia-smi dmon` style, redrawn in place |
 | [`device`](#device--the-hardware-inspector) | full-screen hardware inspector: one page per device, every sensor it publishes |
@@ -1299,7 +1477,7 @@ is what mining OSes get without asking. An explicit `-o tui` is still obeyed;
 the fallback only applies when you have not named a screen. `--color` /
 `--no-color` overrides the terminal detection for colour specifically.
 
-Every screen is a plugin. In the **full** build all four are compiled in and there
+Every screen is a plugin. In the **full** build all of them are compiled in and there
 is no way to remove one from the `o` cycle; in the **lite** build they are files in
 `plugins/`, so deleting `out_monitor.so` removes `monitor` from the rig entirely.
 The web dashboard is the same plugin story and *does* have a switch —
@@ -1340,22 +1518,25 @@ Two tables, two column settings, because they answer different questions:
      # the HARDWARE box. Same vocabulary as --metrics: single names, sensor
      # groups, or any vendor metric key this rig emits.
 
---mining-columns id,cfg,tbs,shares,eff,poolhr,hr,status,poolinfo
+--mining-columns id,cfg,tbs,shares,eff,profit,poolhr,hr,status,poolinfo
      # the ALGORITHM box. Its own closed vocabulary:
      #   id name cfg shares accepted rejected pending stale errors
-     #   eff poolhr hr avghr power temp fan core mem tbs status poolinfo
+     #   eff profit poolhr hr avghr power temp fan core mem tbs status poolinfo
 ```
 
 `bzminer --list-columns` prints every name all three tables accept on *your*
 machine, vendor keys included.
 
-Worth knowing about four of them:
+Worth knowing about five of them:
 
 - **`cfg`** says how each device is *configured*, as opposed to what it is doing:
   `i64` is a GPU at intensity 64, `i0` a GPU on auto, `t16` a CPU mining on 16
   threads. The quickest way to confirm a setting actually took.
 - **`tbs`** is the *measured* average time between shares found — what a device
   delivers, as opposed to the `est. tbs` its difficulty predicts.
+- **`profit`** is what the card earns a day after electricity, or `rev/day` without
+  an electricity price. See [Earnings](#earnings). Unless you list it yourself, the
+  column only appears once the coin's price is known.
 - **`poolhr`** adds up the work represented by accepted user shares and divides
   by uptime. The percentage below it compares that rate with the recent
   **`hr`**. Add **`avghr`** to compare both rates over the whole run. A pool's
@@ -1549,11 +1730,12 @@ per-device hashrate, shares, pool state, every sensor, and the overclock control
 --set http_enabled=false        # off
 ```
 
-It binds to localhost by default. `0.0.0.0` exposes it to anything that can reach
-the machine — **there is no password on it**, so put it behind something you trust.
+By default every machine on your network can open it, and **there is no password on
+it**. Set `http_address=127.0.0.1` to keep it to the rig, or put it behind something
+you trust.
 In `--dmon` it is forced on, because in that mode it is the point.
 
-Two tabs, with a poll-interval selector (0.5s / 1s / 2s / 5s / off):
+The main tabs, with a poll-interval selector (0.5s / 1s / 2s / 5s / off):
 
 - **Monitoring** — a card per GPU (usage, core/mem/hotspot temp, power, fan,
   clocks vs. rated, PCIe gen×width and TX/RX, GDDR timings), grouped advanced
@@ -1565,6 +1747,11 @@ Two tabs, with a poll-interval selector (0.5s / 1s / 2s / 5s / off):
   tile; histories are collected even while the tiles are hidden.
 - **Mining** — per-device hashrate, accepted/rejected/pending shares, temps and
   power, and the pool/rig summary, pushed live over a WebSocket.
+- **Earnings** — [revenue, power cost and profit](#earnings) per card and for the rig,
+  the coin's price, difficulty and block reward, and how the numbers are worked out.
+- **OC Sweep** — [find a card's best overclock](#find-a-mining-overclock-with-an-oc-sweep)
+  while it mines. **Saved sweeps** lists every sweep on the rig. Open one to see
+  every OC it tried, its charts and its winners, and to apply one of them.
 
 Overclocking from the dashboard goes through the same implementation as the
 console and the command line, so the three cannot disagree. Press **Tune** on a
@@ -1605,17 +1792,18 @@ GPU card:
 Asking for the state a rig is already in is a success, so a farm controller can
 stop twenty rigs without tracking which were already stopped. Share counters and
 uptime survive both. **There is no password on this** — the same exposure as
-`/api/oc`, so keep the port bound to localhost unless something in front of it
+`/api/oc`, so set `http_address=127.0.0.1` unless something in front of it
 authenticates.
 
 JSON, for scripting or your own dashboard:
 
 | endpoint | |
 |---|---|
-| `/api/snapshot` | everything: devices, pools, hashrate, shares |
+| `/api/snapshot` | everything: devices, pools, hashrate, shares, earnings and coin prices |
 | `/api/stream` | the same, pushed as it changes (WebSocket) |
 | `/api/gpus`, `/api/metrics`, `/api/topology`, `/api/ram`, `/api/storage` | hardware detail |
 | `/api/oc` | read and apply overclocks |
+| `/api/sweep/runs` | the saved OC sweeps; add `/run-<id>` for one with every trial |
 | `/api/mining` | read the mining state, or start / pause / stop it |
 | `/status` | the shape other mining dashboards expect |
 | `/hive_status` | HiveOS |
@@ -1952,6 +2140,278 @@ worker and tuning carries on. The result is saved per card, algorithm and starti
 overclock in `power-tuner.json` and reused on the next start, and
 `--oc-power-tuner-reset` tunes again.
 
+### Find a mining overclock with an OC sweep
+
+Use `--oc-sweep` on **one GPU and one fixed algorithm**. Get the card's PCI
+address from `./bzminer --gpu-info` and replace `23:0` below. This Pearl example
+keeps memory locked at 810 MHz and gives each trial up to 60 seconds. It runs
+locally without a pool or wallet.
+
+For a quick priced example, set your electricity cost, pool fee and PSU
+efficiency in `start_oc_sweep` in the release folder. Run `.\start_oc_sweep.bat 23:0` in an elevated Windows terminal
+or `sudo ./start_oc_sweep.sh 23:0` on Linux. Pass your card's PCI address as
+the only argument. The script uses Pearl on NVIDIA and looks up the coin's price
+and network difficulty when it starts. The macOS copy is for reference.
+For a sweep without prices, run the following command directly.
+
+```bash
+./bzminer -a pearl --devices 23:0 --oc-sweep --oc-lock-memory-clock 810 --oc-sweep-seconds 60
+```
+
+> [!WARNING]
+> Trying overclocks can crash the GPU driver or freeze the PC. Save your work
+> first and stay near the rig while a sweep runs. Every finished trial is saved,
+> so a crash costs you one trial and [the sweep continues](#if-it-crashes).
+
+bzminer prints about how long the sweep will take when it starts. After each
+trial it prints the time left, the most it can still take and how many trials
+remain. The estimate sharpens as trials finish.
+
+**Settings you supply stay fixed**, including per-card and per-algorithm OCs
+and the selected OC profile. Omit the memory lock to let bzminer test memory
+clocks. An explicit `0` keeps memory unlocked. The sweep can vary power limits
+where supported. On NVIDIA it can also test core locks, memory clocks the card
+advertises and core offsets. To hold a particular voltage, supply a voltage
+lock with a core lock. Voltages are only searched when you give a range (see
+[below](#limit-what-the-sweep-tries)).
+
+On AMD the sweep moves the card's **highest clocks**, which show up as core and
+memory offsets in the results:
+
+| AMD cards | What the sweep tries |
+|---|---|
+| RX 5000, 6000 and 7000 series, Radeon VII, Pro VII | Highest core clocks below what the card reaches under load, power limits and, except in a quick sweep, a highest memory clock up to 5% above stock. |
+| RX 9000 series | Power limits. Core offsets and raised memory clocks only inside limits you set. A memory clock below stock can hang these cards, so bzminer never sets one. |
+| RX 400 and 500 series, Vega 56 and 64 | Power limits. |
+
+The sweep first puts an AMD card's clocks back to stock and keeps its power limit.
+It depends on what the driver offers for your card, and Linux needs root. The
+sweep says when it starts what it cannot search and why.
+
+| Option | What it controls |
+|---|---|
+| `--oc-sweep-mode` | `quick` tests fewer settings, `normal` (default) refines around a promising result, `exhaustive` tries a wider grid. |
+| `--oc-sweep-seconds` | Maximum per trial **including warmup**, 10–3600 seconds, default 120. Initial tests are shorter. Finalists get separate confirmation trials under the same limit. |
+| `--oc-sweep-max-temp` | GPU temperature limit in °C, 40–95, default 80. |
+| `--oc-sweep-max-power` | Upper bound on power caps in watts, default `0` for automatic. Use `--oc-power-limit` to hold one cap throughout. |
+| `--oc-sweep-target` | `auto` (default) selects `efficiency` without prices and `profit` with prices. You can also choose `hashrate` or `balanced` (lowest watts within 2% of the best daily profit). |
+| `--oc-sweep-output` | Parent folder for the run, default `oc-sweeps`. |
+| `--oc-sweep-new` | Start over instead of [continuing an unfinished sweep](#if-it-crashes). |
+
+#### If it crashes
+
+`sweep.json` in the run folder is written to disk before and after every trial.
+If bzminer's worker crashes, it restarts and the same sweep goes on. If bzminer
+stops or the PC has to be restarted, **run the same command again**. bzminer
+finds the unfinished sweep, keeps its finished trials and carries on in a new run
+folder. The OC that was running at the crash is marked as failed. bzminer does
+not try it again, nor a higher offset or deeper undervolt than that one. If that
+OC is still on the card, the next sweep puts it back first, power limit included.
+
+It continues a sweep from the last 7 days with the same GPU, algorithm, mode,
+trial length, fixed OCs and limits. Prices may differ. Add `--oc-sweep-new` to
+start over. The web dashboard lists unfinished sweeps with **Continue** and
+**Discard**.
+
+#### Limit what the sweep tries
+
+`--oc-sweep-limit-<knob> <min>:<max>` keeps every trial inside a range. Either
+end can be left out, for example `:1800` or `1200:`.
+
+```bash
+./bzminer -a pearl --devices 23:0 --oc-sweep --oc-lock-memory-clock 810 \
+  --oc-sweep-limit-core-clock 1200:1800 --oc-sweep-limit-core-voltage 750:850
+```
+
+| Option | Unit | Effect |
+|---|---|---|
+| `--oc-sweep-limit-core-clock` | MHz | Core locks to try, in 15 MHz steps. With a maximum the core never runs unlocked. |
+| `--oc-sweep-limit-memory-clock` | MHz | Only the card's own memory clocks inside the range are tried. With a maximum below the fastest, memory never runs unlocked. |
+| `--oc-sweep-limit-core-offset` | MHz | Core offsets to try. The maximum can go past the sweep's usual +45 to +120. A minimum above 0 keeps the core locked in every trial. |
+| `--oc-sweep-limit-power` | W | Power limits to try. The maximum is the same setting as `--oc-sweep-max-power` and never raises the card's current limit. |
+| `--oc-sweep-limit-core-voltage` | mV | Needs both ends. Each trial locks the core and holds a voltage in the range, higher for faster clocks, in place of core offsets. |
+| `--oc-sweep-limit-voltage-offset` | mV | 0 or below, with a minimum such as `-100:`. Takes the place of core offsets. |
+| `--oc-sweep-limit-memory-offset` | MHz | Memory offsets to try, with the memory clock unlocked unless you lock it. |
+| `--oc-sweep-limit-xbar-ratio` | | Dual-rail NVIDIA cards. Needs both ends, inside 0.1 to 1.2. |
+| `--oc-sweep-limit-xbar-min-voltage` | mV | Dual-rail NVIDIA cards. Needs both ends. |
+
+Core clock, memory clock, core offset and power are searched anyway, so a range
+only sets how far they go. **The other knobs stay at stock until you give them a
+range**, and are then searched inside it. Use a range on only one of core offset,
+core voltage and voltage offset: they move the same voltage curve. On NVIDIA,
+memory clock ranges are for the RTX 30 series and newer.
+
+On AMD the clock ranges are for the highest core and memory clock. A maximum above
+stock lets the sweep try raised clocks, a minimum below stock lowered memory clocks.
+The voltage offset is a separate control there and can be combined with a core clock
+range. An RX 9000 card takes a core offset range instead of a core clock range.
+
+If the card refuses one of the added
+values, such as a voltage below what it can reach, that trial is skipped and the
+sweep carries on. The report lists the limits. In `config.txt` they are
+`"sweep": {"limits": {"core_clock": {"min": 1200, "max": 1800}}}`, with
+`min_power` and `max_power` next to `limits`.
+
+#### Price the sweep
+
+For profit estimates, supply your electricity cost per kWh and name the coin. With an
+electricity cost alone the sweep looks for the best efficiency.
+bzminer looks up its price, network difficulty and block reward before the sweep
+starts, and prints what it found.
+
+```bash
+./bzminer -a pearl --devices 23:0 --oc-sweep --oc-lock-memory-clock 810 \
+  --oc-sweep-coin prl --electricity-cost 0.10 --pool-fee 1 --psu-efficiency 92
+```
+
+| Option | What it does |
+|---|---|
+| `--list-coins` | Lists the coins bzminer can look up and the algorithm each one uses, then exits. |
+| `--oc-sweep-coin` | The coin, by symbol or name (`prl` or `pearl`). It must be mined with the algorithm you are sweeping. |
+| `--oc-sweep-currency` | Currency for the price, default `USD`. Give `--electricity-cost` in the same one. |
+
+A coin without a profile stops the launch with a message listing the available
+ones. You can then supply the figures yourself. Add `--coin-price` or
+`--coins-per-th` next to `--oc-sweep-coin` to replace just one looked-up value.
+If the lookup fails, bzminer stops before it changes any clock.
+
+For any other coin, supply **gross daily revenue per TH/s** in the same currency
+as the electricity cost. This example uses hypothetical US dollar prices.
+
+```bash
+./bzminer -a pearl --devices 23:0 --oc-sweep --oc-lock-memory-clock 810 \
+  --electricity-cost 0.10 --revenue-per-th 0.004 --pool-fee 1 --psu-efficiency 92
+```
+
+You can replace `--revenue-per-th` with `--coin-price` and `--coins-per-th`
+(gross coins per TH/s per day). Use the same TH/s basis even if the algorithm
+displays MH/s. bzminer deducts the algorithm's dev fee and your pool fee
+(0% to below 100%, default 0%) once, then subtracts the cost of 24 hours of
+board power adjusted for PSU efficiency (0.01–100%, default 100%).
+Other rig power is excluded. For `profit` and `balanced`, if no confirmed
+OC earns a positive amount, bzminer skips profile export and automatic application.
+
+Open `oc-sweeps/run-<id>/summary.txt` for the recommendation. With prices,
+it also lists the electricity rates at which each confirmed OC is the most
+profitable and the rate at which switching off makes sense. `results.txt`
+and `results.csv` list the trials with requested settings, measured clocks,
+hashrate, watts, efficiency (TH/W for Pearl) and status. See `hashrate-power.png`
+and `efficiency.png`, plus `profitability.png` and `electricity-cost.png` when
+priced. Recalculate from `sweep.json` after a price change. This ranks only
+confirmed settings, writes a new report folder and leaves the GPU alone.
+
+```bash
+./bzminer --oc-sweep-recalculate oc-sweeps/run-123/sweep.json --electricity-cost 0.08
+./bzminer --oc-sweep-recalculate oc-sweeps/run-123/sweep.json --oc-sweep-coin prl   # today's price
+```
+
+To mine with the saved `sweep` profile, replace `run-123` with your actual run
+folder and supply your wallet, pool and the same GPU.
+
+```bash
+./bzminer --config oc-sweeps/run-123/oc_profiles.json --oc-profile sweep \
+  -a pearl --devices 23:0 -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET
+```
+
+For a live sweep, omit `--bench` and supply `-p` and your wallet directly on the command line.
+Add `--oc-sweep-apply` to keep mining on that pool with the selected OC.
+If the worker crashes after the winner was applied, it restarts and mines on with it.
+Local sweeps stop after testing. A timeout, thermal limit or missed fixed
+memory lock stops the sweep. Normal exit and Ctrl+C return changed controls
+to driver defaults. Reapply any settings from other tools yourself. Run
+`--oc-power-tuner` separately. Check a winning OC on your pool over a longer
+period before relying on it for continuous mining.
+
+#### Follow the price without sweeping again
+
+The best OC depends on what the coin earns, and its price, difficulty and block
+reward keep changing. The trials stay valid, so bzminer can look those figures up
+again, price the OCs the sweep confirmed and move the card when another one now
+earns clearly more. It does this while it mines with a sweep's result:
+
+```bash
+# sweep on your pool, then keep mining and check prices every hour
+./bzminer -a pearl --devices 23:0 -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET \
+  --oc-sweep --oc-sweep-apply --oc-sweep-coin prl --electricity-cost 0.10
+
+# later: mine with each card's newest finished sweep, no new sweep needed
+./bzminer -a pearl -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET --oc-sweep-use latest
+```
+
+| Option | What it does |
+|---|---|
+| `--oc-sweep-price-check` | Minutes between checks, default 60. `0` turns them off. Otherwise 5 to 10080 (a week). |
+| `--oc-sweep-use` | `latest` mines with the newest finished sweep of each card for its algorithm, from `oc-sweeps` (or your `--oc-sweep-output`). You can also name one `sweep.json`. The saved prices and electricity cost are used unless you give new ones. The first check runs right away. |
+
+Checks need a coin (`--oc-sweep-coin`, or **Fill from network** in the dashboard),
+an electricity cost and the `profit` or `balanced` target. The best OC for
+`efficiency` or `hashrate` does not depend on prices. A value you typed
+yourself, such as `--coin-price`, is left alone. With checks on, the sweep also
+confirms up to three more OCs that would win if earnings halved or doubled, which
+adds a few trials.
+
+bzminer only moves between OCs the sweep confirmed, and only for a gain larger
+than measurement noise. If a lookup fails, the card stays on its OC and bzminer
+tries again within 5 minutes. If no OC pays for its power, mining goes on with
+the one that loses least and the log warns you. Changing the card's overclock by
+hand ends its checks. Sweep again after a driver update or a miner release that
+changes the algorithm's speed.
+
+#### Look at past sweeps
+
+In the web dashboard, **Saved sweeps** under **OC Sweep** lists every sweep in the
+rig's `oc-sweeps` folder, from the command line or the dashboard. **View** opens one
+with each overclock it tried, its hashrate, power, efficiency and profit, the charts
+and the winners. **Apply now** sends a winner to the card.
+
+#### From the web dashboard
+
+A running miner can sweep a card without a restart. Open the dashboard
+(`http://<rig>:4014/`) and choose **OC Sweep**:
+
+1. Pick the GPU. A card the sweep cannot use says why, for example profit
+   switching or the power tuner owns its clocks.
+2. Choose the search (`quick`, `normal` or `exhaustive`), the target, the
+   seconds per trial, the temperature limit and an optional power ceiling.
+3. Under **Overclock**, tick any knob to hold it fixed. It starts with the
+   card's current value. Unticked core and memory locks, the core offset and
+   the power limit are searched. Other unticked knobs stay at stock. Choose
+   **Set limits** to open a minimum and maximum for each knob. They work like
+   the [command-line limits](#limit-what-the-sweep-tries), so a voltage, memory
+   offset or XBAR range adds that knob to the search.
+4. Under **Economics**, add an electricity cost, then choose a **Coin** and
+   press **Fill from network**. bzminer looks up the network difficulty, block
+   reward and price and works out what the card earns. The list holds the coins
+   the card's algorithm mines. You can edit every filled-in value, or give your
+   own revenue or coins per day instead. Change them at any time to re-price
+   the results.
+5. The **Plan** shows the first trials and an estimated duration. Choose
+   **Start sweep**.
+
+The card is reset to stock and swept while it keeps mining on the same pool.
+The page shows the stage, trial count, time left and each trial's warmup and
+measurement. Charts show hashrate and power over time, hashrate against power
+and daily profit per trial. When the sweep ends, the card keeps the selected
+OC if you ticked **Keep mining with the selected OC**. Set the minutes between
+[price checks](#follow-the-price-without-sweeping-again) below that box. The
+**Price checks** panel then shows each card's current OC, its profit and the next
+check. Otherwise the card returns to its configured overclock.
+After a restart of bzminer, `--oc-sweep-use latest` brings the result back. **Apply now** on any winner sends that OC to the
+card. Stopping the sweep or pausing mining also returns the card. The same
+results, report and `oc_profiles.json` go to `oc-sweeps/run-<id>/`. A
+`--oc-sweep` run is shown on the same page.
+
+**Fill from network** and `--oc-sweep-coin` use WhatToMine for the coin and
+Coinbase for the exchange rate, or the BitcoBoost explorer and NonKYC for BCBO.
+The miner only contacts them when you press the button or name a coin, and
+again at each price check. Difficulty and block reward are 24-hour
+averages where the site publishes them. The price is in the currency you typed
+(`$`, `€`, `£` or a code such as `CAD`). Warthog pays for the GPU and CPU rates
+combined, so its earnings cannot be worked out for one card.
+
+The web UI has no authentication. Anyone who can reach its port can start a
+sweep, as with the **Tune** panel.
+
 ### Fan control
 
 Takes a fixed duty, or a temperature target with a range to move inside:
@@ -2088,7 +2548,7 @@ pool-hashrate column it derives from accepted shares.
 | `quantus` | integer compute | tune core clock and voltage, and lock memory low on GeForce. The CMP 170HX 40 GB automatically uses one CUDA stream with 16M batches. |
 | `pearl` | compute (Tensor / INT) | lock memory down (`405` or `810` MHz), lock core clock + core voltage (`--oc-lock-core-clock` + `--oc-lock-core-voltage`), and on dual-rail NVIDIA cards lower XBAR (`--oc-xbar-ratio 0.6 --oc-xbar-min-voltage 675`) |
 | `warthog` | both halves at once | leave the GPU near stock and give the CPU room — the verus stage is what the tuner balances against, and a card pushed until it throttles drags the whole pair down |
-| `randomx`, `verus` on the CPU | CPU cache and memory | nothing here applies; see [`--cpu_threads`](#how-much-of-the-cpu-mines) |
+| `randomx`, `zecnero`, `verus` on the CPU | CPU cache and memory | nothing here applies; see [`--cpu_threads`](#how-much-of-the-cpu-mines) |
 
 On a Linux 40 GB CMP 170HX, requesting a 1410 MHz core with a 180 W power limit delivered 411.78 MH/s of verified Quantus work at 178.88 W. The card averaged 1393 MHz core under the cap and held 1215 MHz HBM. For lower power, a 990 MHz core lock with the factory 250 W limit delivered 296.23 MH/s at 79.96 W. The card held 990/1215 MHz throughout all six comparison windows.
 
@@ -2149,7 +2609,7 @@ this machine mine this algorithm"*: it exercises the kernels and the CPU path an
 nothing else.
 
 ```bash
-./bzminer --bench -a ergo         # also: xelis, pearl, warthog, verus, randomx, kawpow, sha256d
+./bzminer --bench -a ergo         # also: xelis, pearl, warthog, verus, randomx, zecnero, kawpow, sha256d
 ```
 
 **`--benchmark [difficulty]`** — the measurement tool. bzminer starts a **real
@@ -2169,8 +2629,8 @@ shares before it submits them.
 
 The difficulty is in the algorithm's own pool units — what a pool's difficulty
 means to that algorithm: about 2^32 hashes for ethash, kawpow and nexa, 2^16 for
-verus, one hash for xelis, ergo and Pearl. Each plugin's README says which.
-sha256d, cn, randomx, quantus and bramring have no benchmark server: they mine
+verus, one hash for xelis, ergo, CFX and Pearl. Each plugin's README says which.
+sha256d, cn, randomx, zecnero, quantus and bramring have no benchmark server: they mine
 their `--bench` job and ignore the difficulty and the job interval, and the start
 line says so.
 
@@ -2856,6 +3316,7 @@ Run modes:
   --list-metrics          List every available metric (backends + per-device, incl. vendor), then exit
   --list-columns          List every console-table column name (metrics / device_columns /
                           mining_columns), incl. this rig's vendor keys, then exit
+  --list-coins            List the coins bzminer can price, then exit
   --list-algos            Print this build's algorithms + dev fees as JSON, then exit
   --list-plugins          Print this build's plugins (static + dynamic) as JSON, then exit
   --list-utilities        List hardware utilities and availability on this host
@@ -2963,9 +3424,9 @@ Display:
   --device-columns <list> Columns on the mining screen's DEVICE table (same vocabulary as
                           --metrics; default free,total,core,mem,fan,power,temp)
   --mining-columns <list> Columns on the MINING table: id, name, cfg, shares, accepted,
-                          rejected, pending, stale, errors, eff, poolhr, hr, avghr, power, temp,
+                          rejected, pending, stale, errors, eff, profit, poolhr, hr, avghr, power, temp,
                           fan, core, mem, tbs (measured time between shares), status
-                          (default id,cfg,tbs,shares,eff,poolhr,hr,status)
+                          (default id,cfg,tbs,shares,eff,profit,poolhr,hr,status)
   --list-columns          List every column name the three tables accept here, then exit
   --unlock-bc250-cu       AMD BC-250: enable all 40 CUs (24 by default), then exit.
                           Needs root; live, no reboot or reload. A normal run does
@@ -3056,6 +3517,55 @@ Overclocking (NVIDIA; every knob needs administrator on Windows, root on Linux):
                                   Use alone to undo settings a killed run left behind
   Every value may be one number for all cards, or a per-device list ('160,180').
   bzminer 1.x's --oc_* spelling (underscores) is accepted for all of these.
+
+Earnings (profit per day in the mining table, the earnings screen and the web dashboard):
+  --electricity-cost <cost>     What a kWh costs you, e.g. 0.13. Without it revenue is shown
+  --earnings-interval <min>     Minutes between lookups of the coin's price, difficulty and
+                                block reward (30..10080, default 180). 0 = never look them up
+  --earnings-coin <coin>        The coin you mine when several share the algorithm, e.g. rvn for
+                                kawpow (--list-coins). Comma-separated for several algorithms
+  --currency <code>             Currency for prices and for --electricity-cost (default USD)
+  --coin-price <price>, --coins-per-th <yield>, --revenue-per-th <amount>
+                                Your own figures in place of the looked-up ones
+  --pool-fee <percent>          Pool fee (0 to below 100)
+  --psu-efficiency <percent>    Power supply efficiency (0.01 to 100)
+
+OC sweep (one GPU and one fixed algorithm):
+  --oc-sweep                    Test OCs locally, or supply -p on the command line for a live pool.
+                                Explicit settings such as --oc-lock-memory-clock 810 stay fixed.
+  --oc-sweep-seconds <s>        Maximum time per trial including warmup (10..3600, default 120)
+  --oc-sweep-mode <mode>        quick, normal (default), exhaustive
+  --oc-sweep-target <target>    auto (profit with prices, otherwise efficiency), profit,
+                                balanced, efficiency or hashrate
+  --oc-sweep-max-temp <C>       GPU temperature limit (40..95, default 80)
+  --oc-sweep-max-power <W>      Power limit (0 for automatic, up to 5000)
+  --oc-sweep-limit-<knob> <min>:<max>
+                                Only try values in this range. Either end may be left out, e.g.
+                                --oc-sweep-limit-core-clock 1200:1800 or :1800. Knobs:
+                                core-clock, memory-clock, core-offset, memory-offset (MHz),
+                                power (W), core-voltage, voltage-offset, xbar-min-voltage (mV)
+                                and xbar-ratio. Voltages, the memory offset and XBAR are only
+                                searched when they have a range. On AMD the clocks are the
+                                card's highest clocks
+  --oc-sweep-output <dir>       Report directory (default oc-sweeps)
+  --oc-sweep-apply              Keep mining with the selected OC on a live pool
+  --oc-sweep-price-check <min>  After the sweep, look the coin's price, difficulty and reward up
+                                again this often and move to whichever confirmed OC now earns
+                                most, without sweeping again (default 60, 0 = off). Needs
+                                --oc-sweep-coin, with --oc-sweep-apply or --oc-sweep-use
+  --oc-sweep-use <which>        Mine normally with a saved sweep's winner: latest (each card's
+                                newest finished sweep) or the path of a sweep.json
+  --oc-sweep-new                Start over. By default a sweep that a crash or a stop left
+                                unfinished continues when the same command is run again
+                                WARNING: trying overclocks can crash the GPU driver or freeze
+                                the PC. Stay near the rig. Every finished trial is saved
+  --oc-sweep-recalculate <file> Reprice a saved sweep.json without mining
+  --electricity-cost <cost>     Cost per kWh. For profit, add one of the three below
+  --oc-sweep-coin <coin>        Look up the coin's price, difficulty and block reward now,
+                                e.g. prl (--list-coins shows them all)
+  --oc-sweep-currency <code>    Currency for that price (default USD). Electricity uses it too
+  --revenue-per-th <amount>     Gross daily revenue per TH/s in the same currency, or use
+                                --coin-price <price> and --coins-per-th <daily yield>
 
 Logging:
   --internal-log          Also show DEVELOPER lines: kernel tile shapes, operand
@@ -3250,7 +3760,7 @@ Settings (set in config.txt, or with --set <path>=<value>):
   tui_interval               How often the 'tui' dashboard redraws, in ms. A keypress redraws immediately regardless. CLI: --tui-interval
   metrics                    Columns on the MONITORING sensor table (--dmon, and the monitoring screen of the tui/log outputs). Comma- or space-separated. Takes single columns (memused, memfree, memtotal, util, memutil, core, mem, temp, memtemp, hotspot, toptemps, power, fan), sensor GROUPS that expand to everything present (temps, clocks, powers, fans, volts, currents, pcie, memory, utilization, performance, all), and any vendor metric key this rig's backends emit (pcie.tx, temp.vr_core, ...). Empty = memused,memfree,util,memutil,core,mem,temp,memtemp,hotspot. Run 'bzminer --list-columns' for every name available on THIS machine. CLI: --metrics
   device_columns             Columns on the mining screen's DEVICE table (the hardware box above the algorithm box). Same vocabulary as metrics above. Empty = memfree,memtotal,core,mem,fan,power,toptemps - toptemps is the two hottest of core/hotspot/memory on each card, each tagged with its sensor ("78C hot, 70C mem"). Run 'bzminer --list-columns' for the full list. CLI: --device-columns
-  mining_columns             Columns on the MINING table (the algorithm box: shares, hashrate, pool). Its own vocabulary - id, name, cfg, shares, accepted, rejected, pending, stale, errors, eff, poolhr, hr, avghr, power, temp, fan, core, mem, tbs, status, poolinfo. Empty = id,cfg,tbs,shares,eff,poolhr,hr,status,poolinfo. `tbs` is the MEASURED average time between shares found - what a device delivers, as opposed to the `est. tbs` its difficulty predicts. `poolinfo` is the pool's own column - height, difficulty, est. tbs and latency, one per row. Warthog leaves it out by default, because its status column carries the rig summary and wants the width; name it explicitly to get it there too. Drop it and those four pack into 'status' instead. Drop 'status' as well and the per-device status text goes with them - nothing is left wide enough to hold it. Run 'bzminer --list-columns' for the full list. CLI: --mining-columns
+  mining_columns             Columns on the MINING table (the algorithm box: shares, hashrate, pool). Its own vocabulary - id, name, cfg, shares, accepted, rejected, pending, stale, errors, eff, profit, poolhr, hr, avghr, power, temp, fan, core, mem, tbs, status, poolinfo. Empty = id,cfg,tbs,shares,eff,profit,poolhr,hr,status,poolinfo. `profit` is what a card earns a day, and is left out while that is not known. `tbs` is the MEASURED average time between shares found - what a device delivers, as opposed to the `est. tbs` its difficulty predicts. `poolinfo` is the pool's own column - height, difficulty, est. tbs and latency, one per row. Warthog leaves it out by default, because its status column carries the rig summary and wants the width; name it explicitly to get it there too. Drop it and those four pack into 'status' instead. Drop 'status' as well and the per-device status text goes with them - nothing is left wide enough to hold it. Run 'bzminer --list-columns' for the full list. CLI: --mining-columns
   cpu_metrics                Collect CPU telemetry (per-core clocks, temperatures, usage, CCD sensors). Set false on a GPU rig that does not want them, or where the reads need a privileged driver - GPU metrics are unaffected. CLI: --cpu-metrics 0
   cache_qos                  Reserve a private slice of the last-level cache for each CPU mining thread (Linux, root, and a CPU with cache allocation - AMD Zen 2 and newer, or Intel with RDT). RandomX's 2 MiB scratchpads add up to exactly the L3 on a typical rig, so left alone they evict one another; fencing them off measured +1.15% on a Threadripper PRO 9955WX (Zen 5), and -0.86% on Zen 4 - which is why it is only applied on Zen 5. Machine-wide while mining and restored on exit. CLI: --cache-qos 0
   superio_fans               Read the motherboard's sensor chip directly for fan speeds when no kernel driver publishes them (Linux, x86, and only as root). Many boards - mini-PCs especially - carry an ITE or Nuvoton chip that Linux has no driver for, and then nothing reports a CPU fan at all. Reads only, and never runs where hwmon already has fans. Set false to leave that chip alone. CLI: --superio-fans 0
@@ -3331,6 +3841,32 @@ Settings (set in config.txt, or with --set <path>=<value>):
   oc.power_tuner             NVIDIA: undervolt each mining card at its locked core clock (lock_core_clock is required), giving up at most power_tuner_loss percent of its rate for power. bzminer measures the starting point, raises the core offset a VF step at a time until the card faults or slows, then lowers the lock while the rate stays within the budget, and keeps the best TH/W point one step clear of any fault. Faults restart the worker and tuning resumes; expect 15-30 minutes per card, best done one card at a time. The result is saved per card, algorithm and starting overclock in power-tuner.json and reused on later starts; a fault in service moves it down a step (CLI: --oc-power-tuner)
   oc.power_tuner_loss        Most rate the power tuner may give up, in percent of the starting point, 0.1-25 (CLI: --oc-power-tuner-loss)
   oc.power_tuner_reset       Forget the saved power tuner result for the current setup and tune again (CLI: --oc-power-tuner-reset)
+  sweep.enabled              Test overclocks on one GPU and one algorithm. Supply -p on the command line to mine live. Otherwise use a local benchmark. Explicit OC settings stay fixed (--oc-sweep)
+  sweep.apply                Keep mining on the live pool with the selected overclock (--oc-sweep-apply)
+  sweep.price_check          Minutes between price checks once mining continues with a sweep's overclock: the coin's price, difficulty and block reward are looked up again, and the card moves to another overclock the sweep confirmed if that now earns more. 0 turns it off, otherwise 5..10080. Needs sweep.coin and a profit or balanced target (--oc-sweep-price-check)
+  sweep.use                  Mine with the winner of a saved sweep instead of sweeping: latest takes each card's newest finished sweep for its algorithm from sweep.output, or name one sweep.json (--oc-sweep-use)
+  sweep.fresh                Start a new sweep instead of continuing one that an earlier launch left unfinished (--oc-sweep-new)
+  sweep.own_price            Set by bzminer: coin_price was typed, so a price check leaves it alone
+  sweep.own_yield            Set by bzminer: coins_per_th was typed, so a price check leaves it alone
+  sweep.seconds              Maximum seconds per OC trial including warmup, 10..3600 (--oc-sweep-seconds)
+  sweep.max_temp             GPU temperature limit in C, 40..95 (--oc-sweep-max-temp)
+  sweep.max_power            Power limit in watts, 0 for automatic, up to 5000 (--oc-sweep-max-power)
+  sweep.min_power            Lowest power limit to try in watts, 0 for automatic (half the highest) (--oc-sweep-limit-power <min>:<max> sets this and max_power)
+  sweep.limits               Ranges the sweep stays inside, e.g. {"core_clock":{"min":1200,"max":1800},"core_voltage":{"min":750,"max":850}}. Knobs: core_clock, memory_clock, core_offset, memory_offset (MHz), core_voltage, voltage_offset, xbar_min_voltage (mV), xbar_ratio. Core clock, memory clock and core offset are searched anyway; the others are only searched when they have a range. On AMD the clocks are the card's highest clocks (--oc-sweep-limit-core-clock 1200:1800 and so on)
+  sweep.mode                 Choose quick, normal or exhaustive (--oc-sweep-mode)
+  sweep.target               Choose auto, efficiency, hashrate, profit or balanced. Auto uses profit when prices are supplied and efficiency otherwise (--oc-sweep-target)
+  sweep.output               Directory for reports and measurements (--oc-sweep-output)
+  sweep.recalculate          Recalculate a saved sweep.json without mining. Omitted economics keep their recorded values (--oc-sweep-recalculate)
+  sweep.coin                 Look up this coin's price and daily yield before the sweep, e.g. prl. coin_price and coins_per_th override it. Needs electricity (--oc-sweep-coin, coins: --list-coins)
+  sweep.currency             Three-letter currency for the coin price lookup. Give electricity in the same one (--oc-sweep-currency)
+  sweep.electricity          Electricity cost per kWh below 1e20, 0 for free, -1 for unspecified (--electricity-cost)
+  sweep.revenue              Gross daily revenue per TH/s below 1e50 in the same currency as electricity, -1 for unspecified (--revenue-per-th)
+  sweep.coin_price           Price per coin, used with coins_per_th in place of revenue, -1 for unspecified (--coin-price)
+  sweep.coins_per_th         Gross daily coins per TH/s, -1 for unspecified (--coins-per-th)
+  sweep.pool_fee             Pool fee percent from 0 to below 100, -1 for unspecified (--pool-fee)
+  sweep.psu_efficiency       Power supply efficiency percent from 0.01 to 100, -1 for unspecified (--psu-efficiency)
+  earnings.interval          Minutes between lookups of the mined coin's price, difficulty and block reward for the profit/day figures, 30..10080. 0 = never look anything up (--earnings-interval)
+  earnings.coin              The coin you mine when several share its algorithm, e.g. rvn for kawpow. Comma-separated for more than one algorithm (--earnings-coin, coins: --list-coins). The electricity price, currency and fees are sweep.electricity, sweep.currency, sweep.pool_fee and sweep.psu_efficiency
   utilities.startup          Allowlisted utility IDs to complete before mining starts; any failure stops startup. CLI: --startup-utility ID (repeatable). List IDs with --list-utilities; run once with --utility ID. Empty by default.
   mo.algos                   Algorithms a MoneroOcean connection offers when that pool leaves mo_algos empty. Comma-separated registry names. Empty offers kawpow, ergo, etchash, cn/gpu, pearl and c29. randomx is not in that list; a pool that should mine it names randomx in its own mo_algos. A password of worker~algo is a pin and is removed, because a pin disables switching (CLI: --mo-algos)
   mo.cache                   Where measured hashrates are kept, per PCI id per algorithm, so the next start can log in without measuring again (CLI: --mo-cache)
@@ -3352,6 +3888,8 @@ Examples:
   bzminer --pool 1                (mine only pools[1] from config.txt)
   bzminer --dmon                  (device-monitor mode: metrics + web UI, no mining)
   bzminer --oc-reset              (undo overclock settings a killed run left behind)
+  bzminer -a pearl --devices 23:0 --oc-sweep --oc-lock-memory-clock 810 --oc-sweep-seconds 60
+          --oc-sweep-coin prl --electricity-cost 0.10
   bzminer --set http_address=0.0.0.0 --set http_port=8080
 
 Runtime options:
@@ -3520,7 +4058,7 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
   "metrics": "",
   // Columns on the mining screen's DEVICE table (the hardware box above the algorithm box). Same vocabulary as metrics above. Empty = memfree,memtotal,core,mem,fan,power,toptemps - toptemps is the two hottest of core/hotspot/memory on each card, each tagged with its sensor ("78C hot, 70C mem"). Run 'bzminer --list-columns' for the full list. CLI: --device-columns
   "device_columns": "",
-  // Columns on the MINING table (the algorithm box: shares, hashrate, pool). Its own vocabulary - id, name, cfg, shares, accepted, rejected, pending, stale, errors, eff, poolhr, hr, avghr, power, temp, fan, core, mem, tbs, status, poolinfo. Empty = id,cfg,tbs,shares,eff,poolhr,hr,status,poolinfo. `tbs` is the MEASURED average time between shares found - what a device delivers, as opposed to the `est. tbs` its difficulty predicts. `poolinfo` is the pool's own column - height, difficulty, est. tbs and latency, one per row. Warthog leaves it out by default, because its status column carries the rig summary and wants the width; name it explicitly to get it there too. Drop it and those four pack into 'status' instead. Drop 'status' as well and the per-device status text goes with them - nothing is left wide enough to hold it. Run 'bzminer --list-columns' for the full list. CLI: --mining-columns
+  // Columns on the MINING table (the algorithm box: shares, hashrate, pool). Its own vocabulary - id, name, cfg, shares, accepted, rejected, pending, stale, errors, eff, profit, poolhr, hr, avghr, power, temp, fan, core, mem, tbs, status, poolinfo. Empty = id,cfg,tbs,shares,eff,profit,poolhr,hr,status,poolinfo. `profit` is what a card earns a day, and is left out while that is not known. `tbs` is the MEASURED average time between shares found - what a device delivers, as opposed to the `est. tbs` its difficulty predicts. `poolinfo` is the pool's own column - height, difficulty, est. tbs and latency, one per row. Warthog leaves it out by default, because its status column carries the rig summary and wants the width; name it explicitly to get it there too. Drop it and those four pack into 'status' instead. Drop 'status' as well and the per-device status text goes with them - nothing is left wide enough to hold it. Run 'bzminer --list-columns' for the full list. CLI: --mining-columns
   "mining_columns": "",
   // Collect CPU telemetry (per-core clocks, temperatures, usage, CCD sensors). Set false on a GPU rig that does not want them, or where the reads need a privileged driver - GPU metrics are unaffected. CLI: --cpu-metrics 0
   "cpu_metrics": true,
@@ -3694,6 +4232,62 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
     // Forget the saved power tuner result for the current setup and tune again (CLI: --oc-power-tuner-reset)
     "power_tuner_reset": false
   },
+  "sweep": {
+    // Test overclocks on one GPU and one algorithm. Supply -p on the command line to mine live. Otherwise use a local benchmark. Explicit OC settings stay fixed (--oc-sweep)
+    "enabled": false,
+    // Keep mining on the live pool with the selected overclock (--oc-sweep-apply)
+    "apply": false,
+    // Minutes between price checks once mining continues with a sweep's overclock: the coin's price, difficulty and block reward are looked up again, and the card moves to another overclock the sweep confirmed if that now earns more. 0 turns it off, otherwise 5..10080. Needs sweep.coin and a profit or balanced target (--oc-sweep-price-check)
+    "price_check": 60,
+    // Mine with the winner of a saved sweep instead of sweeping: latest takes each card's newest finished sweep for its algorithm from sweep.output, or name one sweep.json (--oc-sweep-use)
+    "use": "",
+    // Start a new sweep instead of continuing one that an earlier launch left unfinished (--oc-sweep-new)
+    "fresh": false,
+    // Set by bzminer: coin_price was typed, so a price check leaves it alone
+    "own_price": false,
+    // Set by bzminer: coins_per_th was typed, so a price check leaves it alone
+    "own_yield": false,
+    // Maximum seconds per OC trial including warmup, 10..3600 (--oc-sweep-seconds)
+    "seconds": 120,
+    // GPU temperature limit in C, 40..95 (--oc-sweep-max-temp)
+    "max_temp": 80,
+    // Power limit in watts, 0 for automatic, up to 5000 (--oc-sweep-max-power)
+    "max_power": 0,
+    // Lowest power limit to try in watts, 0 for automatic (half the highest) (--oc-sweep-limit-power <min>:<max> sets this and max_power)
+    "min_power": 0,
+    // Ranges the sweep stays inside, e.g. {"core_clock":{"min":1200,"max":1800},"core_voltage":{"min":750,"max":850}}. Knobs: core_clock, memory_clock, core_offset, memory_offset (MHz), core_voltage, voltage_offset, xbar_min_voltage (mV), xbar_ratio. Core clock, memory clock and core offset are searched anyway; the others are only searched when they have a range. On AMD the clocks are the card's highest clocks (--oc-sweep-limit-core-clock 1200:1800 and so on)
+    "limits": {},
+    // Choose quick, normal or exhaustive (--oc-sweep-mode)
+    "mode": "normal",
+    // Choose auto, efficiency, hashrate, profit or balanced. Auto uses profit when prices are supplied and efficiency otherwise (--oc-sweep-target)
+    "target": "auto",
+    // Directory for reports and measurements (--oc-sweep-output)
+    "output": "oc-sweeps",
+    // Recalculate a saved sweep.json without mining. Omitted economics keep their recorded values (--oc-sweep-recalculate)
+    "recalculate": "",
+    // Look up this coin's price and daily yield before the sweep, e.g. prl. coin_price and coins_per_th override it. Needs electricity (--oc-sweep-coin, coins: --list-coins)
+    "coin": "",
+    // Three-letter currency for the coin price lookup. Give electricity in the same one (--oc-sweep-currency)
+    "currency": "USD",
+    // Electricity cost per kWh below 1e20, 0 for free, -1 for unspecified (--electricity-cost)
+    "electricity": -1,
+    // Gross daily revenue per TH/s below 1e50 in the same currency as electricity, -1 for unspecified (--revenue-per-th)
+    "revenue": -1,
+    // Price per coin, used with coins_per_th in place of revenue, -1 for unspecified (--coin-price)
+    "coin_price": -1,
+    // Gross daily coins per TH/s, -1 for unspecified (--coins-per-th)
+    "coins_per_th": -1,
+    // Pool fee percent from 0 to below 100, -1 for unspecified (--pool-fee)
+    "pool_fee": -1,
+    // Power supply efficiency percent from 0.01 to 100, -1 for unspecified (--psu-efficiency)
+    "psu_efficiency": -1
+  },
+  "earnings": {
+    // Minutes between lookups of the mined coin's price, difficulty and block reward for the profit/day figures, 30..10080. 0 = never look anything up (--earnings-interval)
+    "interval": 180,
+    // The coin you mine when several share its algorithm, e.g. rvn for kawpow. Comma-separated for more than one algorithm (--earnings-coin, coins: --list-coins). The electricity price, currency and fees are sweep.electricity, sweep.currency, sweep.pool_fee and sweep.psu_efficiency
+    "coin": ""
+  },
   "utilities": {
     // Allowlisted utility IDs to complete before mining starts; any failure stops startup. CLI: --startup-utility ID (repeatable). List IDs with --list-utilities; run once with --utility ID. Empty by default.
     "startup": []
@@ -3735,10 +4329,12 @@ device found and the pool being tried. Start there, then:
 
 | | |
 |---|---|
+| no profit column | the coin's price is not known yet, or several coins share the algorithm. Press `o` for the `earnings` screen: the note beside the coin says which. See [Which coins](#which-coins) |
+| revenue but no profit | add `--electricity-cost` with your price per kWh |
 | no GPUs found | update the GPU driver; `--gpu-info` shows what bzminer can see |
 | the miner keeps restarting (`worker restarted after ...`) | that line says how the worker ended, and on Windows it spells the exit code out (`code=-1073740791 [0xC0000409 fast-fail - ...]`). A crash report with the failing thread's stack sits just above it in the log file, headed `===== bzminer worker crash =====`: send that part of the log. A `0xC0000409` with no report above it ended before any handler could run - a failed stack check, or a failure inside another vendor's DLL such as the GPU driver - and Windows does not record it either, so include your driver version and what was mining. When the web dashboard or API was in use, the line also says which requests were being answered (`web requests in flight: GET /api/oc ...`, or the last one and how long before the exit it finished): say whether a dashboard tab or a monitoring tool was open |
 | slow startup before the first job | look for the `startup:` lines for compute device discovery, mining device setup, GPU inventory, and initial overclocks. Set `--logfile-level debug` to include shorter stages |
-| CUDA did not enumerate a card | compare `nvidia-smi -L` with `bzminer --gpu-info` in the same terminal. Check that the installed NVIDIA driver supports the missing card and that `CUDA_VISIBLE_DEVICES` includes it if set |
+| CUDA did not enumerate a card | compare `nvidia-smi -L` with `bzminer --gpu-info` in the same terminal. Check that the installed NVIDIA driver supports the missing card and that `CUDA_VISIBLE_DEVICES` includes it if set. On Linux, `backend cuda: cuInit failed` is followed by the cause bzminer found: `CUDA_VISIBLE_DEVICES`, a CUDA library from a different driver release than the loaded kernel module (reboot after a driver update), or a missing `nvidia_uvm` module. CUDA needs that module even when `nvidia-smi` and overclocking work. Running as root, bzminer loads it itself; otherwise run `sudo modprobe nvidia-uvm` |
 | `cn/gpu` on a GTX 1050 or P106 | bzminer ships a CUDA 12 Pascal kernel. The CUDA version in the startup banner is the version reported by the driver. If the log says compute execution was blocked by the integrity check, follow any environment hint shown and include the support reference when reporting the issue |
 | a GPU is listed at startup but never mines | the log says why on its own line — no kernel for that architecture, a driver too old to load one, or not enough VRAM for the algorithm's table |
 | Windows: some cards say `device allocation failed` while they show VRAM free | Windows reserves room in RAM + page file for all the GPU memory a miner allocates, so a rig with many cards and little RAM runs out of that before the cards run out of VRAM. Set a fixed page file (System → Advanced system settings → Performance → Advanced → Virtual memory) of at least the per-GPU figure the error line gives, times the number of cards. A fixed size works better than "system managed", which grows too late for startup |
@@ -3751,8 +4347,8 @@ device found and the pool being tried. Start there, then:
 | dashboard not reachable | check `http_address` is not `127.0.0.1` (the default `0.0.0.0` listens on every interface) and that the rig's firewall allows port 4014 |
 | warthog finds nothing | it needs both a GPU and the CPU; check neither is disabled |
 | ergo skips a card | the ~2 GB table has to fit in VRAM alongside everything else on the card |
-| randomx is slow | it wants 2080 MB plus 2 MB per thread and huge pages; the startup line says which it got, and a CPU without AES runs it ~4x slower |
-| randomx caps at a different hashrate on every restart | it is not on huge pages. The startup line says so and why: on Windows grant "Lock pages in memory" (secpol.msc) to the account and log out and back in; on Linux run as root so bzminer can grow the hugepage pool, or reserve it first. Huge pages come from memory that fragments while the machine runs, so a rig that gets them sometimes and not others lands on a different figure each time and holds it |
+| randomx or zecnero is slow | it wants 2080 MB plus 2 MB per thread and huge pages; the startup line says which it got, and a CPU without AES runs it much slower |
+| randomx or zecnero caps at a different hashrate on every restart | it is not on huge pages. The startup line says so and why: on Windows grant "Lock pages in memory" (secpol.msc) to the account and log out and back in; on Linux run as root so bzminer can grow the hugepage pool, or reserve it first. Huge pages come from memory that fragments while the machine runs, so a rig that gets them sometimes and not others lands on a different figure each time and holds it |
 | a second algorithm is not mining | one process mines one algorithm — see [mining several at once](#mining-several-algorithms-at-once) |
 | a message about MSR tweaks | CPU register tuning is an *optional* speed-up, not a requirement — mining carries on without it. On Windows it needs PawnIO (`scripts/install-pawnio.bat`); being an administrator is not by itself enough. On Linux it needs the `msr` module and access to `/dev/cpu/*/msr`. Run with `--log-level debug` to see which register was refused |
 | xelis hashrate lower than an older bzminer | xelis now publishes a rate it measures itself, where the older figure was derived and read high — the same card doing the *same* work reports a smaller number. Compare accepted shares over a fixed period instead; that is the same unit in both versions, and by that measure this build is faster |
