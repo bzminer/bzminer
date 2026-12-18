@@ -137,17 +137,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v100.98_docker.tar.gz` below.
+`bzminer_v100.99_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v100.98_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v100.99_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v100.98_docker.tar.gz && cd bzminer_v100.98_docker
-curl -LO .../bzminer_v100.98_linux.tar.gz
+tar xzf bzminer_v100.99_docker.tar.gz && cd bzminer_v100.99_docker
+curl -LO .../bzminer_v100.99_linux.tar.gz
 ./build.sh
 ```
 
@@ -157,7 +157,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v100.98 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v100.99 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -422,28 +422,80 @@ A zk proof-of-work: every share is a STARK proof, so it is far heavier per hash
 than an ordinary algorithm and the hashrate numbers look small by comparison.
 That is normal — judge it by accepted shares.
 
-When mining Pearl V3 by itself, eligible RTX 30 and 40 series cards with
-at least 7 GiB of memory can use K3. On Windows and Linux x64, K3 requires
-AVX2, POPCNT and at least eight available logical processors. It reserves
-6 to 32 CPU workers per card and leaves two logical processors free.
-The GPU mines on X8 while waiting for a plan or if there are too few
-workers. Set `BZ_PEARL_K3=0` before starting bzminer to stay on X8 and
-reduce CPU use. GPU efficiency excludes CPU power.
+**K3 is the default** for standalone Pearl V3 on eligible RTX 30 and 40
+series cards with at least 7 GiB of VRAM. It can raise hashrate and power
+draw. For lower CPU use and potentially better efficiency, add
+`--pearl-mode x8` to your mining command or add the following top-level
+setting to `config.txt` and restart.
+
+```json
+{ "pearl": { "mode": "x8" } }
+```
+
+The RTX 6000 Ada also uses the long-K Pearl V3 kernels. Select
+`--pearl-mode x8` to run the efficient X8 path on that card.
+
+The mode applies to all eligible cards. Use `--pearl-mode k3` to restore
+the default. K3 requires Windows or Linux x64, AVX2, POPCNT and at least
+eight available logical processors. The planner leaves two logical
+processors free and divides the remaining workers evenly among eligible
+cards, with 4 to 32 workers per card. Cards mine on X8 while waiting for
+a plan or if there are too few workers. Power can change when a plan
+becomes ready. GPU efficiency excludes CPU power.
+
+If two consecutive jobs change before K3 can use its first plan, the
+planner pauses for 30 seconds while the card keeps mining on X8.
+K3 then retries automatically, even if the job stays the same.
+
+On RTX 50 series cards, standalone Pearl V3 uses X8 by default. To test
+the experimental 8×16 K3 search on a whole GPU, set the environment
+variable `BZ_PEARL_K3_SM120=1` before starting bzminer. In tests on the
+5070 Ti, 5070 and 5060 Ti, K3 was slower and less efficient than X8.
+Unset the variable or use `--pearl-mode x8` to disable the experiment.
+
+The **40 GiB CMP 170HX with 70 SMs** has its own experimental K3
+search for standalone Pearl V3. Use `--pearl-cmp-k3 1` or merge
+`"pearl": {"mode":"k3","cmp_k3":1}` into `config.txt`. This adds one CPU
+planner per CMP and uses about 6 GiB more GPU memory. Mining starts
+on the usual paired kernel while the planner runs. Power may rise
+when it switches. Use `--pearl-cmp-k3 0` (the default) to disable
+it. Choosing `--pearl-mode x8` also keeps the CMP on its usual path.
+The 64 GiB model and other CMP cards keep their existing kernels.
 
 K3 skips redundant calculations when planning matrix products. CPUs with
-AVX-512 also hash zero rows in batches. The RTX 4070 Ti SUPER (66 SMs)
-and desktop RTX 4090 (128 SMs) use the new K3 kernel and reuse each plan
-across four sets of rows.
-This saves CPU work on long jobs and uses about 48 MiB more GPU memory
-and 72 MiB more system memory per card. K3 delays the next plan until
-the current one is nearly finished. If the CPU cannot verify that the
-intermediate sums fit the kernel's range, mining continues on X8.
+AVX-512 also hash zero rows in batches. The RTX 3060 (28 SMs), RTX 3070 Ti
+(48 SMs), RTX 4070 Ti SUPER (66 SMs) and desktop RTX 4090 (128 SMs) reuse
+each plan across four sets of rows. This saves CPU work on long jobs
+and uses about 48 MiB more GPU memory and 72 MiB more system memory per
+card than a single set. All four models also use a specialized
+kernel. If the CPU cannot verify that the intermediate sums fit the
+kernel's range, mining continues on X8.
 
-For long jobs on the desktop 4090, `BZ_PEARL_K3_BMULT=16` reuses each plan
+On the 28-SM RTX 3060 and 48-SM RTX 3070 Ti, K3 now uses eight sets
+of columns per plan to reduce CPU use on long jobs. The 3060 also
+groups work to reuse more data in cache. To reduce memory use, set
+`--pearl-k3-bmult 2` on the 3060 or `--pearl-k3-bmult 4` on the 3070 Ti.
+Each set you remove saves about 8 MiB of GPU memory and 12 MiB of
+system memory per card when planning independently.
+
+Cards preparing the same job with matching matrix sizes share the initial
+CPU work and host memory for the common data. Each card searches its own
+work. With four to six CPU workers per card, the 28-SM 3060 and 48-SM
+3070 Ti skip some retries on the hardest parts of the first plan.
+This reduces CPU work and can start K3 sooner, with a small possible
+drop in peak hashrate. The miner still verifies the complete plan.
+Later plans for that job use the full search.
+
+For long jobs on the desktop 4090, `--pearl-k3-bmult 16` reuses each plan
 across 16 sets of columns. This was the setting in our power tests.
 The default is six or eight on that card and four on the 4070 Ti SUPER.
+Set `pearl.k3_bmult` in the same JSON object (`"k3_bmult": 16`).
+Use 0 for automatic selection or 1 through 16 for a fixed count.
 Larger values require more memory and take longer to prepare when
-the pool changes jobs.
+the pool changes jobs. X8 ignores this setting. If you previously set
+`BZ_PEARL_K3=0`, switch to `--pearl-mode x8`. Move any
+`BZ_PEARL_K3_BMULT` value to `--pearl-k3-bmult`. The miner no longer
+reads either variable.
 
 ```bash
 ./bzminer -a pearl -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET --worker rig1
@@ -843,7 +895,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v100.98**, the version on this page, so they can be
+Both scripts fetch **v100.99**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -852,7 +904,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v100.98"
+export version="v100.99"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -867,7 +919,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v100.98
+version=v100.99
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -2073,8 +2125,9 @@ The console form is `oc clock=1500 voltage=750`, and in the web dashboard it is
   changes one it records the card's own value (until the next reboot or driver
   reload). After a GPU fault the worker puts the card back to stock before the
   watchdog restarts it. A worker or bzminer that is killed or crashes gets them
-  back from that record when the next worker or run starts. Earlier versions
-  could leave a card undervolted or capped until a reboot or driver reload.
+  back from that record when the next worker or run starts. When the worker keeps
+  crashing and bzminer gives up, it first takes the overclock off the cards. Earlier
+  versions could leave a card undervolted or capped until a reboot or driver reload.
 - **The memory clock sets a floor.** On single-rail GDDR6/GDDR6X cards the core
   voltage cannot drop below what the memory clock domain requires (shown as
   `voltage.core.floor`, e.g. ~755–765 mV on RTX 4090 or 668.75 mV on RTX 3060 Ti
@@ -2144,7 +2197,7 @@ overclock in `power-tuner.json` and reused on the next start, and
 
 Use `--oc-sweep` on **one GPU and one fixed algorithm**. Get the card's PCI
 address from `./bzminer --gpu-info` and replace `23:0` below. This Pearl example
-keeps memory locked at 810 MHz and gives each trial up to 60 seconds. It runs
+keeps memory locked at 810 MHz and gives each trial 60 seconds. It runs
 locally without a pool or wallet.
 
 For a quick priced example, set your electricity cost, pool fee and PSU
@@ -2160,8 +2213,8 @@ For a sweep without prices, run the following command directly.
 
 > [!WARNING]
 > Trying overclocks can crash the GPU driver or freeze the PC. Save your work
-> first and stay near the rig while a sweep runs. Every finished trial is saved,
-> so a crash costs you one trial and [the sweep continues](#if-it-crashes).
+> first. Every finished trial is saved, so a crash costs you one trial and
+> [the sweep continues](#if-it-crashes) without the overclock that crashed.
 
 bzminer prints about how long the sweep will take when it starts. After each
 trial it prints the time left, the most it can still take and how many trials
@@ -2191,27 +2244,76 @@ sweep says when it starts what it cannot search and why.
 | Option | What it controls |
 |---|---|
 | `--oc-sweep-mode` | `quick` tests fewer settings, `normal` (default) refines around a promising result, `exhaustive` tries a wider grid. |
-| `--oc-sweep-seconds` | Maximum per trial **including warmup**, 10–3600 seconds, default 120. Initial tests are shorter. Finalists get separate confirmation trials under the same limit. |
-| `--oc-sweep-max-temp` | GPU temperature limit in °C, 40–95, default 80. |
+| `--oc-sweep-seconds` | Length of each trial **including warmup**, 10–3600 seconds, default 90. Finalists get separate confirmation trials of the same length. Give a card 60 seconds or more to settle after each change. If hashrate or power is still moving while bzminer measures, the sweep says so and suggests a length. |
+| `--oc-sweep-max-temp` | GPU temperature limit in °C, 40–95, default 80. A trial that reaches it fails. The card cools down, hotter settings are left out and the sweep goes on. |
 | `--oc-sweep-max-power` | Upper bound on power caps in watts, default `0` for automatic. Use `--oc-power-limit` to hold one cap throughout. |
 | `--oc-sweep-target` | `auto` (default) selects `efficiency` without prices and `profit` with prices. You can also choose `hashrate` or `balanced` (lowest watts within 2% of the best daily profit). |
 | `--oc-sweep-output` | Parent folder for the run, default `oc-sweeps`. |
 | `--oc-sweep-new` | Start over instead of [continuing an unfinished sweep](#if-it-crashes). |
+| `--oc-sweep-reboot` | [Carry on after the PC restarts](#leave-it-alone), and restart the PC when a trial costs it the card. |
+| `--oc-sweep-retry-unstable` | Try overclocks again that crashed this card in an earlier sweep. They are left out otherwise. |
 
 #### If it crashes
 
 `sweep.json` in the run folder is written to disk before and after every trial.
 If bzminer's worker crashes, it restarts and the same sweep goes on. If bzminer
-stops or the PC has to be restarted, **run the same command again**. bzminer
-finds the unfinished sweep, keeps its finished trials and carries on in a new run
-folder. The OC that was running at the crash is marked as failed. bzminer does
-not try it again, nor a higher offset or deeper undervolt than that one. If that
-OC is still on the card, the next sweep puts it back first, power limit included.
+stops or the PC has to be restarted, **start bzminer again**: run the same command,
+or start mining as before if the dashboard started the sweep. bzminer finds the
+sweep that was cut off, keeps its finished trials and carries on in a new run folder.
+If the crashed OC is still on the card, bzminer puts the card back to stock first.
 
-It continues a sweep from the last 7 days with the same GPU, algorithm, mode,
-trial length, fixed OCs and limits. Prices may differ. Add `--oc-sweep-new` to
-start over. The web dashboard lists unfinished sweeps with **Continue** and
-**Discard**.
+**What crashed is not tried again, and neither is anything past it.** A trial that
+crashes the card, stops it hashing or makes it calculate wrongly is marked *unstable*.
+The sweep then leaves out that overclock, higher offsets, deeper undervolts and faster
+core clocks at the same offset. Later sweeps of the same card and algorithm leave them
+out too, unless you add `--oc-sweep-retry-unstable`. A value the driver refuses rules
+out the values past it in the same way.
+
+Everything else that goes wrong costs one trial: a refused setting, a trial that gets
+too hot, missing sensor readings. Crashes do not use up `--watchdog-restarts` as long as
+trials finish between them. If bzminer gives up because it keeps crashing, it first puts
+the cards it changed back to stock. The sweep ends early only after six failed trials in a row,
+when bzminer cannot stay up long enough to finish one, or when the card takes no settings
+at all, and you can continue it then.
+
+When several cards sweep at once from the dashboard, a driver crash stops them all and does
+not say whose overclock caused it. So nothing is marked unstable yet: when bzminer is back,
+each card first runs again the trial the crash interrupted, one card at a time. A card whose
+trial crashes again then knows it was its own. After that the cards sweep together again.
+
+A sweep from the last 7 days is continued with the same GPU, algorithm, mode, trial
+length, fixed OCs and limits. Prices may differ. Add `--oc-sweep-new` to start over.
+The web dashboard lists unfinished sweeps with why they stopped, and offers:
+
+- **Continue** goes on with the settings the sweep was started with.
+- **Change settings** lets you set other limits, locks or trial lengths first. Finished
+  trials that still fit are kept and the rest of the search uses the new settings.
+- **Discard** stops offering it. Its files stay.
+
+#### Leave it alone
+
+A long sweep does not need you to watch it. Add `--oc-sweep-reboot`, or tick **Carry on
+after a PC restart** in the dashboard:
+
+- Until the sweep ends, bzminer starts by itself with the PC and carries on. On Linux that
+  is a systemd service and needs root. On Windows it is a scheduled task, needs an
+  administrator and starts once you have signed in. HiveOS, mmpOS and your own
+  service start bzminer already, so nothing is added there.
+- When a trial costs the PC its card and only a restart brings it back, bzminer restarts the
+  PC, at most five times per sweep. Without this option it never does.
+
+#### Several cards of the same model
+
+Sweep them all at once from the dashboard, or sweep one of them. Its result then serves the
+others, in the dashboard under **Winners**:
+
+- **Apply to all** sends a winner to every card of that model mining the same algorithm.
+- **Check on the other cards** measures just the winners on each of them, one card after
+  the other. That takes minutes, and each card gets the OC that is best on it. Two cards
+  of one model can differ in how far they go.
+
+From the command line, `--oc-sweep-use identical` mines with each card's own newest sweep
+and gives a card without one the newest sweep of the same model.
 
 #### Limit what the sweep tries
 
@@ -2225,19 +2327,21 @@ end can be left out, for example `:1800` or `1200:`.
 
 | Option | Unit | Effect |
 |---|---|---|
-| `--oc-sweep-limit-core-clock` | MHz | Core locks to try, in 15 MHz steps. With a maximum the core never runs unlocked. |
+| `--oc-sweep-limit-core-clock` | MHz | Core locks to try, in 15 MHz steps. The maximum is tried too, also when the card runs slower than that now. With a maximum the core never runs unlocked. |
 | `--oc-sweep-limit-memory-clock` | MHz | Only the card's own memory clocks inside the range are tried. With a maximum below the fastest, memory never runs unlocked. |
 | `--oc-sweep-limit-core-offset` | MHz | Core offsets to try. The maximum can go past the sweep's usual +45 to +120. A minimum above 0 keeps the core locked in every trial. |
 | `--oc-sweep-limit-power` | W | Power limits to try. The maximum is the same setting as `--oc-sweep-max-power` and never raises the card's current limit. |
 | `--oc-sweep-limit-core-voltage` | mV | Needs both ends. Each trial locks the core and holds a voltage in the range, higher for faster clocks, in place of core offsets. |
 | `--oc-sweep-limit-voltage-offset` | mV | 0 or below, with a minimum such as `-100:`. Takes the place of core offsets. |
 | `--oc-sweep-limit-memory-offset` | MHz | Memory offsets to try, with the memory clock unlocked unless you lock it. |
-| `--oc-sweep-limit-xbar-ratio` | | Dual-rail NVIDIA cards. Needs both ends, inside 0.1 to 1.2. |
-| `--oc-sweep-limit-xbar-min-voltage` | mV | Dual-rail NVIDIA cards. Needs both ends. |
+| `--oc-sweep-limit-xbar-ratio` | | Dual-rail NVIDIA cards. Needs a minimum, 0.1 or more. Without a maximum it goes down from the card's stock ratio. |
+| `--oc-sweep-limit-xbar-min-voltage` | mV | Dual-rail NVIDIA cards. Needs a minimum. Without a maximum it goes down from the card's stock voltage. |
 
 Core clock, memory clock, core offset and power are searched anyway, so a range
 only sets how far they go. **The other knobs stay at stock until you give them a
-range**, and are then searched inside it. Use a range on only one of core offset,
+range**, and are then searched inside it. To search XBAR, use
+`--oc-sweep-limit-xbar-ratio 0.6: --oc-sweep-limit-xbar-min-voltage 675:`. The sweep
+lowers both together on the best overclock it found. Use a range on only one of core offset,
 core voltage and voltage offset: they move the same voltage curve. On NVIDIA,
 memory clock ranges are for the RTX 30 series and newer.
 
@@ -2316,9 +2420,9 @@ folder and supply your wallet, pool and the same GPU.
 For a live sweep, omit `--bench` and supply `-p` and your wallet directly on the command line.
 Add `--oc-sweep-apply` to keep mining on that pool with the selected OC.
 If the worker crashes after the winner was applied, it restarts and mines on with it.
-Local sweeps stop after testing. A timeout, thermal limit or missed fixed
-memory lock stops the sweep. Normal exit and Ctrl+C return changed controls
-to driver defaults. Reapply any settings from other tools yourself. Run
+Local sweeps stop after testing. Normal exit and Ctrl+C return changed controls
+to driver defaults. A clock offset from another tool such as Afterburner is cleared
+before the sweep starts, so reapply those settings yourself. Run
 `--oc-power-tuner` separately. Check a winning OC on your pool over a longer
 period before relying on it for continuous mining.
 
@@ -2341,7 +2445,7 @@ earns clearly more. It does this while it mines with a sweep's result:
 | Option | What it does |
 |---|---|
 | `--oc-sweep-price-check` | Minutes between checks, default 60. `0` turns them off. Otherwise 5 to 10080 (a week). |
-| `--oc-sweep-use` | `latest` mines with the newest finished sweep of each card for its algorithm, from `oc-sweeps` (or your `--oc-sweep-output`). You can also name one `sweep.json`. The saved prices and electricity cost are used unless you give new ones. The first check runs right away. |
+| `--oc-sweep-use` | `latest` mines with the newest finished sweep of each card for its algorithm, from `oc-sweeps` (or your `--oc-sweep-output`). `identical` also covers cards of the same model [without a sweep of their own](#several-cards-of-the-same-model). You can also name one `sweep.json`. The saved prices and electricity cost are used unless you give new ones. The first check runs right away. |
 
 Checks need a coin (`--oc-sweep-coin`, or **Fill from network** in the dashboard),
 an electricity cost and the `profit` or `balanced` target. The best OC for
@@ -2362,49 +2466,99 @@ changes the algorithm's speed.
 In the web dashboard, **Saved sweeps** under **OC Sweep** lists every sweep in the
 rig's `oc-sweeps` folder, from the command line or the dashboard. **View** opens one
 with each overclock it tried, its hashrate, power, efficiency and profit, the charts
-and the winners. **Apply now** sends a winner to the card.
+and the winners. **Apply now** sends a winner to the card until bzminer restarts.
+
+#### Get the overclock as command-line options
+
+To set a sweep's result yourself, in a start script or a mining OS, print it as options:
+
+```bash
+./bzminer --oc-sweep-list
+```
+
+It lists your saved overclocks and the winners of each card's newest finished sweep per
+algorithm (`--oc-sweep-list-all` for every finished sweep), each with the options that set
+it, for example `--oc-lock-core-clock 1455 --oc-lock-memory-clock 810 --oc-power-limit 420`.
+Use them in place of your own `--oc-*` options: a sweep measures from stock. With several
+cards, give one value per card in device order (`--oc-power-limit 300,280`), or use the
+`devices` entry for `config.txt` it prints, which finds the card by its PCI address. It reads
+`oc-sweeps` (or your `--oc-sweep-output`) and leaves the GPUs alone. In the dashboard,
+**Copy command line** on a winner or a saved overclock copies the same options.
+
+#### Use the result from now on
+
+Press **Use from now on** on a winner, right after the sweep or under **Saved sweeps**.
+bzminer sets that overclock on the card now, at every start, and whenever the card mines
+that algorithm. With several cards of one model, **Use on all from now on** saves it for
+each of them.
+
+- It is kept in `saved-overclocks.json` in the folder bzminer runs in, one per card and
+  algorithm. Your `config.txt` and start script stay as they are.
+- It replaces the clocks, voltages and power limit your settings give that card. Your fan
+  setting stays, unless the sweep held the fan at a fixed speed.
+- When you change those settings later, your new settings are used and the log says so. Save
+  the overclock again to go back to it.
+- **Saved overclocks** on the same page lists them. **Forget** removes one. Start with
+  `--oc-saved 0` to ignore them all.
+- The card stays on that overclock. To have bzminer move it as prices change, use
+  `--oc-sweep-use latest` instead. A saved overclock comes first when a card has both.
 
 #### From the web dashboard
 
 A running miner can sweep a card without a restart. Open the dashboard
 (`http://<rig>:4014/`) and choose **OC Sweep**:
 
-1. Pick the GPU. A card the sweep cannot use says why, for example profit
-   switching or the power tuner owns its clocks.
-2. Choose the search (`quick`, `normal` or `exhaustive`), the target, the
+1. Under **Algorithm and prices**, choose the **Algorithm** first. The prices below it
+   fill themselves in: the electricity cost you started bzminer with
+   (`--electricity-cost`), and the network difficulty, block reward and price of the
+   coin you mine. If something is missing, the page asks for it above **Start sweep**.
+   When your algorithm mines several coins and bzminer cannot tell which, choose the
+   **Coin**. **Fill from network** looks the figures up again. You can edit every
+   value, or give your own revenue or coins per day instead, and bzminer leaves what
+   you typed alone. You can also fill them in or change them
+   when the sweep is done: the profits, the selected OC and the winners then follow.
+   If an OC that wins at the new prices was measured only once, **Measure it again**
+   gives it a second trial and saves the sweep at these prices.
+2. Under **GPUs and search**, tick every card that mines that algorithm you want to
+   sweep. They sweep at the same time, each on its own. A card the sweep cannot use says
+   why, for example profit switching or the power tuner owns its clocks. You can tick
+   another card while others sweep and start it too.
+3. Choose the search (`quick`, `normal` or `exhaustive`), the target, the
    seconds per trial, the temperature limit and an optional power ceiling.
-3. Under **Overclock**, tick any knob to hold it fixed. It starts with the
+4. Under **Overclock**, tick any knob to hold it fixed. Locks and limits are per card:
+   click a card's name to set its own. It starts with the
    card's current value. Unticked core and memory locks, the core offset and
    the power limit are searched. Other unticked knobs stay at stock. Choose
    **Set limits** to open a minimum and maximum for each knob. They work like
    the [command-line limits](#limit-what-the-sweep-tries), so a voltage, memory
-   offset or XBAR range adds that knob to the search.
-4. Under **Economics**, add an electricity cost, then choose a **Coin** and
-   press **Fill from network**. bzminer looks up the network difficulty, block
-   reward and price and works out what the card earns. The list holds the coins
-   the card's algorithm mines. You can edit every filled-in value, or give your
-   own revenue or coins per day instead. Change them at any time to re-price
-   the results.
+   offset or XBAR range adds that knob to the search. On cards with XBAR controls,
+   tick **Search XBAR too** to add both, down to 0.6 and 675 mV. On other cards the
+   XBAR settings are greyed out.
 5. The **Plan** shows the first trials and an estimated duration. Choose
-   **Start sweep**.
+   **Start sweep**, or **Start 3 sweeps** with three cards ticked.
 
-The card is reset to stock and swept while it keeps mining on the same pool.
-The page shows the stage, trial count, time left and each trial's warmup and
+Each card is reset to stock and swept while it keeps mining on the same pool.
+With several sweeps running, **Progress** lists them all with their trials and time left.
+Click one to watch it, or **Stop** it alone. For the card you watch, the page shows the
+stage, trial count, time left and each trial's warmup and
 measurement. Charts show hashrate and power over time, hashrate against power
 and daily profit per trial. When the sweep ends, the card keeps the selected
 OC if you ticked **Keep mining with the selected OC**. Set the minutes between
 [price checks](#follow-the-price-without-sweeping-again) below that box. The
 **Price checks** panel then shows each card's current OC, its profit and the next
 check. Otherwise the card returns to its configured overclock.
-After a restart of bzminer, `--oc-sweep-use latest` brings the result back. **Apply now** on any winner sends that OC to the
-card. Stopping the sweep or pausing mining also returns the card. The same
+**Use from now on** [keeps a winner](#use-the-result-from-now-on) for every later start.
+**Apply now** only tries it until bzminer restarts. Stopping the sweep also returns the card. Pausing mining or a lost pool
+connection only makes the sweep wait. Unstable trials are red in the table, with the
+reason and a button that sets a limit below them. The same
 results, report and `oc_profiles.json` go to `oc-sweeps/run-<id>/`. A
 `--oc-sweep` run is shown on the same page.
 
 **Fill from network** and `--oc-sweep-coin` use WhatToMine for the coin and
 Coinbase for the exchange rate, or the BitcoBoost explorer and NonKYC for BCBO.
-The miner only contacts them when you press the button or name a coin, and
-again at each price check. Difficulty and block reward are 24-hour
+The miner contacts them when you open the **OC Sweep** page with no figures of your own
+in it, press the button or name a coin, and again at each price check.
+`--earnings-interval 0` stops the page from looking them up by itself. Difficulty and block reward are 24-hour
 averages where the site publishes them. The price is in the currency you typed
 (`$`, `€`, `£` or a code such as `CAD`). Warthog pays for the GPU and CPU rates
 combined, so its earnings cannot be worked out for one card.
@@ -3533,7 +3687,7 @@ Earnings (profit per day in the mining table, the earnings screen and the web da
 OC sweep (one GPU and one fixed algorithm):
   --oc-sweep                    Test OCs locally, or supply -p on the command line for a live pool.
                                 Explicit settings such as --oc-lock-memory-clock 810 stay fixed.
-  --oc-sweep-seconds <s>        Maximum time per trial including warmup (10..3600, default 120)
+  --oc-sweep-seconds <s>        Length of one trial, warmup included (10..3600, default 90)
   --oc-sweep-mode <mode>        quick, normal (default), exhaustive
   --oc-sweep-target <target>    auto (profit with prices, otherwise efficiency), profit,
                                 balanced, efficiency or hashrate
@@ -3545,8 +3699,10 @@ OC sweep (one GPU and one fixed algorithm):
                                 core-clock, memory-clock, core-offset, memory-offset (MHz),
                                 power (W), core-voltage, voltage-offset, xbar-min-voltage (mV)
                                 and xbar-ratio. Voltages, the memory offset and XBAR are only
-                                searched when they have a range. On AMD the clocks are the
-                                card's highest clocks
+                                searched when they have a range. XBAR needs a minimum and goes
+                                down from stock: --oc-sweep-limit-xbar-ratio 0.6: with
+                                --oc-sweep-limit-xbar-min-voltage 675: tries the two together.
+                                On AMD the clocks are the card's highest clocks
   --oc-sweep-output <dir>       Report directory (default oc-sweeps)
   --oc-sweep-apply              Keep mining with the selected OC on a live pool
   --oc-sweep-price-check <min>  After the sweep, look the coin's price, difficulty and reward up
@@ -3554,11 +3710,21 @@ OC sweep (one GPU and one fixed algorithm):
                                 most, without sweeping again (default 60, 0 = off). Needs
                                 --oc-sweep-coin, with --oc-sweep-apply or --oc-sweep-use
   --oc-sweep-use <which>        Mine normally with a saved sweep's winner: latest (each card's
-                                newest finished sweep) or the path of a sweep.json
+                                newest finished sweep), identical (the same, and a card without
+                                one uses a sweep of the same model) or the path of a sweep.json
+  --oc-sweep-list               Print the overclocks the sweeps found and the saved ones, each
+                                with the --oc-* options that set it, then exit. Reads
+                                --oc-sweep-output. --oc-sweep-list-all shows every finished
+                                sweep, not just each card's newest per algorithm
   --oc-sweep-new                Start over. By default a sweep that a crash or a stop left
-                                unfinished continues when the same command is run again
+                                unfinished continues when the same command is run again, without
+                                the overclock that crashed
+  --oc-sweep-retry-unstable     Try overclocks again that crashed this card in earlier sweeps
+  --oc-sweep-reboot             Start bzminer again when the PC boots until the sweep ends, and
+                                restart the PC if a trial costs it the card. Needs root, or an
+                                administrator on Windows
                                 WARNING: trying overclocks can crash the GPU driver or freeze
-                                the PC. Stay near the rig. Every finished trial is saved
+                                the PC. Every finished trial is saved
   --oc-sweep-recalculate <file> Reprice a saved sweep.json without mining
   --electricity-cost <cost>     Cost per kWh. For profit, add one of the three below
   --oc-sweep-coin <coin>        Look up the coin's price, difficulty and block reward now,
@@ -3690,6 +3856,10 @@ Configuration:
                           top-level config.txt option (a string or a JSON array),
                           which is where a mining OS whose UI lacks the algorithm
                           wants it
+  --pearl-mode <k3|x8>    Pearl V3 on supported CUDA cards. The default k3 uses CPU
+                          planning. Choose x8 to skip K3 planning and save CPU time
+  --pearl-k3-bmult <n>    B slabs per K3 attempt (0 = automatic, 1..16 = explicit)
+  --pearl-cmp-k3 <0|1>   Experimental signed search on the 40 GiB CMP 170HX (default 0)
   --cu-kernel [algo=]<f>  Override with an offline-compiled CUDA .cubin
   --cl-kernel [algo=]<f>  Override with an OpenCL .spv or native .bin
                           (source/PTX overrides are not accepted)
@@ -3716,6 +3886,9 @@ Settings (set in config.txt, or with --set <path>=<value>):
   backends.opencl            Enable the OpenCL compute backend, including legacy AMD GPUs with compatible kernels
   backends.metal             Enable the Metal compute backend
   backends.opencl_include_owned_devices Expose OpenCL devices normally owned by CUDA or Metal; disable the other backend to avoid mining a GPU twice
+  pearl.mode                 Pearl V3 on supported CUDA cards. The default k3 uses CPU planning. Choose x8 to skip K3 planning and reduce CPU use. Set with --pearl-mode
+  pearl.k3_bmult             Number of B slabs per K3 attempt. Use 0 for automatic selection or 1..16 to reuse each plan across that many slabs. Larger values use more GPU memory. Set with --pearl-k3-bmult
+  pearl.cmp_k3               Experimental signed search for the 40 GiB CMP 170HX in k3 mode. Use 1 to enable. Set with --pearl-cmp-k3
   quantus.cuda_batch         CUDA hashes per launch; null selects the device default
   quantus.cuda_block         CUDA block size; null selects the kernel default
   quantus.cuda_affine        Custom CUDA kernel layout (0 generic, 1 affine, 2 prepared affine); use null for bundled images
@@ -3752,6 +3925,7 @@ Settings (set in config.txt, or with --set <path>=<value>):
   proxy_pass                 Password every instance connecting to this proxy must present (its --pass). Empty accepts any instance that can reach the port - fine on a private LAN, not elsewhere. CLI: --proxy_pass
   save_effective             On startup, write the resolved config to config.effective.json
   oc_card_defaults           Apply bzminer's built-in, measured overclock to the few cards that have one, only when nothing (oc, oc_algos, an oc_profile or a devices[] knob) asks an overclock of that card. Today: Pearl on the RTX PRO 6000 Blackwell Workstation Edition, fan 100% with the core locked at 2700 MHz and a +1000 MHz offset. It is logged when applied and reset at exit like any startup overclock. CLI: --oc-card-defaults 0
+  oc_saved                   Use the overclocks saved with 'Use from now on' on the dashboard's OC Sweep page, kept per card and algorithm in saved-overclocks.json. A saved overclock replaces the clocks, voltages and power limit set here for that card, until those settings are changed. CLI: --oc-saved 0
   bench                      Mine each algorithm's in-process bench job instead of a pool: no network, no wallet. Benches the active pools' algorithms without dialling their URLs, or xelis when no pool is active. CLI: --bench (or --test), which benches xelis unless -a names another algorithm
   benchmark                  Run a local stratum server and mine it over real TCP through each algorithm's own pool client: no pool, no wallet. Share difficulty: benchmark_diff. Benchmarks the active pools' algorithms without dialling their URLs, or xelis when no pool is active. CLI: --benchmark [difficulty], which benchmarks xelis unless -a names another algorithm
   benchmark_diff             The --benchmark share difficulty, in each algorithm's POOL units - what its pools mean by a difficulty, which is not the same work for every algorithm (each plugin's README gives its unit). 0 = none given: every algorithm serves the share target of its --bench job, so the two modes do the same work. Above 0 also turns benchmark mode on. A difficulty an algorithm's pool client cannot use is replaced by one it can (its plugin's README says which), and the log says so. Algorithms of the sha256d, cn, randomx, quantus and bramring plugins have no benchmark server: they mine their --bench job and ignore this. 0 or more. CLI: --benchmark <difficulty>
@@ -3778,7 +3952,7 @@ Settings (set in config.txt, or with --set <path>=<value>):
   pool                       Active pool(s) from pools[]: an index (0 or "0"), an array ([0, 2] = multiple pools), or [] for monitoring mode. Omit = all pools (first primary, rest failover). CLI: --pool
   force_algo                 Override the algorithm on the configured pools, whatever wrote them. One algorithm ("warthog") sets pool 0; a list sets one pool each, in order - either JSON (["warthog", "xelis"]) or comma separated ("warthog,xelis"). It is TOP-LEVEL, not a field inside pools[], because a mining OS rewrites the pool block from its own algorithm list - so an algorithm bzminer gained after that front-end shipped cannot be selected in its UI, and an override placed inside pools[] would be overwritten by it. CLI: --force_algo
   device_select              Which GPUs mine, as a comma- or space-separated list of device numbers and/or pci ids ("0,2", "29:0", "0000:29:00"). Bare entries are an ALLOWLIST - only those cards mine - and entries prefixed '!' a DENYLIST ("!1" = every GPU but device 1). The two cannot be mixed, since "0,!1" has two readings and neither is obviously right. Empty = every GPU mines. This is the one-line form of devices[].enabled and the two are ANDed, so a card disabled in either place does not mine. GPUs only: the CPU is governed by device_types.cpu / cpu_threads. RIG-WIDE - to keep a card out of ONE algorithm of several, name it in that algorithm's pools[].devices ("!1") instead. CLI: --devices
-  watchdog_restarts          How many times the watchdog restarts a crashed or hung worker before giving up. Counts only crashes that come close together: a worker that ran for 10 minutes or more resets the count, so a rig that crashes once in a while keeps being restarted. 0 = never give up. CLI: --watchdog-restarts
+  watchdog_restarts          How many times the watchdog restarts a crashed or hung worker before giving up. Counts only crashes that come close together: a worker that ran for 10 minutes or more resets the count, so a rig that crashes once in a while keeps being restarted. So does an OC sweep trial that finished since the last crash. 0 = never give up. CLI: --watchdog-restarts
   duplicate_devices          Additional independent mining instances per CPU/GPU (0..63). 0 means no copies; 1 means two instances. devices[].duplicates overrides this per physical device. CLI: --duplicate-devices
   intensity                  Mining intensity for every GPU that does not name its own in devices[]: how much work one launch is asked for, in units of 65536 nonces (1-4096). 0 = auto, which lets the algorithm choose. devices[].intensity is addressed by enumeration index and still wins where it is set, so this is the one to use for a whole rig. Shown as i<n> in the mining table's cfg column. CLI: --intensity
   cpu_threads                How many CPU threads mine. 0 = auto, which holds back one processor on a small machine and two above 8 threads, so the miner's own threads - and yours - are not competing with workers. A negative value leaves that many available logical processors free for other work (-4 uses 28 of 32), with at least one mining thread. Set it to the full thread count to mine on everything. Caps every CPU pool the run starts, including an algorithm's own - Pearl's share prover used to size itself from the machine and ignore this. Movable while mining with the console's [t]/[T] keys. CLI: --cpu_threads
@@ -3844,11 +4018,14 @@ Settings (set in config.txt, or with --set <path>=<value>):
   sweep.enabled              Test overclocks on one GPU and one algorithm. Supply -p on the command line to mine live. Otherwise use a local benchmark. Explicit OC settings stay fixed (--oc-sweep)
   sweep.apply                Keep mining on the live pool with the selected overclock (--oc-sweep-apply)
   sweep.price_check          Minutes between price checks once mining continues with a sweep's overclock: the coin's price, difficulty and block reward are looked up again, and the card moves to another overclock the sweep confirmed if that now earns more. 0 turns it off, otherwise 5..10080. Needs sweep.coin and a profit or balanced target (--oc-sweep-price-check)
-  sweep.use                  Mine with the winner of a saved sweep instead of sweeping: latest takes each card's newest finished sweep for its algorithm from sweep.output, or name one sweep.json (--oc-sweep-use)
+  sweep.use                  Mine with the winner of a saved sweep instead of sweeping: latest takes each card's newest finished sweep for its algorithm from sweep.output, identical does too and gives a card without one the newest sweep of a card of the same model, or name one sweep.json (--oc-sweep-use)
   sweep.fresh                Start a new sweep instead of continuing one that an earlier launch left unfinished (--oc-sweep-new)
+  sweep.retry_unstable       Try overclocks again that crashed this card in an earlier sweep (--oc-sweep-retry-unstable)
+  sweep.auto_reboot          For a sweep nobody watches: start this command again when the PC boots until the sweep ends, and restart the PC when a trial costs it the card, at most five times. Needs root on Linux (systemd) or an administrator on Windows, where it starts once the user has signed in (--oc-sweep-reboot)
+  sweep.boot                 Set by bzminer on the launch that sweep.auto_reboot makes
   sweep.own_price            Set by bzminer: coin_price was typed, so a price check leaves it alone
   sweep.own_yield            Set by bzminer: coins_per_th was typed, so a price check leaves it alone
-  sweep.seconds              Maximum seconds per OC trial including warmup, 10..3600 (--oc-sweep-seconds)
+  sweep.seconds              Length of one OC trial in seconds, warmup included, 10..3600 (--oc-sweep-seconds)
   sweep.max_temp             GPU temperature limit in C, 40..95 (--oc-sweep-max-temp)
   sweep.max_power            Power limit in watts, 0 for automatic, up to 5000 (--oc-sweep-max-power)
   sweep.min_power            Lowest power limit to try in watts, 0 for automatic (half the highest) (--oc-sweep-limit-power <min>:<max> sets this and max_power)
@@ -3893,8 +4070,8 @@ Examples:
   bzminer --set http_address=0.0.0.0 --set http_port=8080
 
 Runtime options:
-  Backend and Quantus controls use --backends.<key> and --quantus.<key>,
-  or the matching objects in config.txt. Legacy AMD GPUs need no opt-in.
+  Use --backends.<key>, --pearl.<key> or --quantus.<key>, or the matching
+  objects in config.txt. Legacy AMD GPUs need no opt-in.
   Remaining experimental controls are documented in docs/env-vars.txt.
 ```
 
@@ -3963,6 +4140,14 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
     "metal": true,
     // Expose OpenCL devices normally owned by CUDA or Metal; disable the other backend to avoid mining a GPU twice
     "opencl_include_owned_devices": false
+  },
+  "pearl": {
+    // Pearl V3 on supported CUDA cards. The default k3 uses CPU planning. Choose x8 to skip K3 planning and reduce CPU use. Set with --pearl-mode
+    "mode": "k3",
+    // Number of B slabs per K3 attempt. Use 0 for automatic selection or 1..16 to reuse each plan across that many slabs. Larger values use more GPU memory. Set with --pearl-k3-bmult
+    "k3_bmult": 0,
+    // Experimental signed search for the 40 GiB CMP 170HX in k3 mode. Use 1 to enable. Set with --pearl-cmp-k3
+    "cmp_k3": 0
   },
   "quantus": {
     // CUDA hashes per launch; null selects the device default
@@ -4042,6 +4227,8 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
   "save_effective": false,
   // Apply bzminer's built-in, measured overclock to the few cards that have one, only when nothing (oc, oc_algos, an oc_profile or a devices[] knob) asks an overclock of that card. Today: Pearl on the RTX PRO 6000 Blackwell Workstation Edition, fan 100% with the core locked at 2700 MHz and a +1000 MHz offset. It is logged when applied and reset at exit like any startup overclock. CLI: --oc-card-defaults 0
   "oc_card_defaults": true,
+  // Use the overclocks saved with 'Use from now on' on the dashboard's OC Sweep page, kept per card and algorithm in saved-overclocks.json. A saved overclock replaces the clocks, voltages and power limit set here for that card, until those settings are changed. CLI: --oc-saved 0
+  "oc_saved": true,
   // Mine each algorithm's in-process bench job instead of a pool: no network, no wallet. Benches the active pools' algorithms without dialling their URLs, or xelis when no pool is active. CLI: --bench (or --test), which benches xelis unless -a names another algorithm
   "bench": false,
   // Run a local stratum server and mine it over real TCP through each algorithm's own pool client: no pool, no wallet. Share difficulty: benchmark_diff. Benchmarks the active pools' algorithms without dialling their URLs, or xelis when no pool is active. CLI: --benchmark [difficulty], which benchmarks xelis unless -a names another algorithm
@@ -4094,7 +4281,7 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
   "force_algo": "",
   // Which GPUs mine, as a comma- or space-separated list of device numbers and/or pci ids ("0,2", "29:0", "0000:29:00"). Bare entries are an ALLOWLIST - only those cards mine - and entries prefixed '!' a DENYLIST ("!1" = every GPU but device 1). The two cannot be mixed, since "0,!1" has two readings and neither is obviously right. Empty = every GPU mines. This is the one-line form of devices[].enabled and the two are ANDed, so a card disabled in either place does not mine. GPUs only: the CPU is governed by device_types.cpu / cpu_threads. RIG-WIDE - to keep a card out of ONE algorithm of several, name it in that algorithm's pools[].devices ("!1") instead. CLI: --devices
   "device_select": "",
-  // How many times the watchdog restarts a crashed or hung worker before giving up. Counts only crashes that come close together: a worker that ran for 10 minutes or more resets the count, so a rig that crashes once in a while keeps being restarted. 0 = never give up. CLI: --watchdog-restarts
+  // How many times the watchdog restarts a crashed or hung worker before giving up. Counts only crashes that come close together: a worker that ran for 10 minutes or more resets the count, so a rig that crashes once in a while keeps being restarted. So does an OC sweep trial that finished since the last crash. 0 = never give up. CLI: --watchdog-restarts
   "watchdog_restarts": 5,
   // Additional independent mining instances per CPU/GPU (0..63). 0 means no copies; 1 means two instances. devices[].duplicates overrides this per physical device. CLI: --duplicate-devices
   "duplicate_devices": 0,
@@ -4239,16 +4426,22 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
     "apply": false,
     // Minutes between price checks once mining continues with a sweep's overclock: the coin's price, difficulty and block reward are looked up again, and the card moves to another overclock the sweep confirmed if that now earns more. 0 turns it off, otherwise 5..10080. Needs sweep.coin and a profit or balanced target (--oc-sweep-price-check)
     "price_check": 60,
-    // Mine with the winner of a saved sweep instead of sweeping: latest takes each card's newest finished sweep for its algorithm from sweep.output, or name one sweep.json (--oc-sweep-use)
+    // Mine with the winner of a saved sweep instead of sweeping: latest takes each card's newest finished sweep for its algorithm from sweep.output, identical does too and gives a card without one the newest sweep of a card of the same model, or name one sweep.json (--oc-sweep-use)
     "use": "",
     // Start a new sweep instead of continuing one that an earlier launch left unfinished (--oc-sweep-new)
     "fresh": false,
+    // Try overclocks again that crashed this card in an earlier sweep (--oc-sweep-retry-unstable)
+    "retry_unstable": false,
+    // For a sweep nobody watches: start this command again when the PC boots until the sweep ends, and restart the PC when a trial costs it the card, at most five times. Needs root on Linux (systemd) or an administrator on Windows, where it starts once the user has signed in (--oc-sweep-reboot)
+    "auto_reboot": false,
+    // Set by bzminer on the launch that sweep.auto_reboot makes
+    "boot": false,
     // Set by bzminer: coin_price was typed, so a price check leaves it alone
     "own_price": false,
     // Set by bzminer: coins_per_th was typed, so a price check leaves it alone
     "own_yield": false,
-    // Maximum seconds per OC trial including warmup, 10..3600 (--oc-sweep-seconds)
-    "seconds": 120,
+    // Length of one OC trial in seconds, warmup included, 10..3600 (--oc-sweep-seconds)
+    "seconds": 90,
     // GPU temperature limit in C, 40..95 (--oc-sweep-max-temp)
     "max_temp": 80,
     // Power limit in watts, 0 for automatic, up to 5000 (--oc-sweep-max-power)
