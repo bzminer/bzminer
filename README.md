@@ -10,7 +10,7 @@ Join us on Discord: https://discord.gg/NRty3PCVdB
 | `-a` name | coin | dev fee | devices | what it is |
 |---|---|---|---|---|
 | `bramring` | — | none | — | — |
-| `c29` | Tari | 1% | NVIDIA, Intel Arc Battlemage, AMD | Tari Cuckaroo29: 29-bit graph, chained SipHash block64, 42-edge cycles. Requires approximately 10 GiB free VRAM. Automatic optimization and measured performance qualification are RTX 3090-specific; other supported NVIDIA devices retain reference settings. CPU mining is not implemented. Not interchangeable with C29AE, C29D, C29Z or C29S. |
+| `c29` | Tari | 1% | NVIDIA, Intel Arc Battlemage, AMD | Tari Cuckaroo29. Requires approximately 10 GiB free VRAM. Tuned for the RTX 3090; other supported NVIDIA cards use standard settings. CPU mining is not implemented. Not interchangeable with C29AE, C29D, C29Z or C29S. |
 | `cfx`, `octopus`, `conflux` | Conflux | 1% | NVIDIA · AMD · Intel | Octopus uses a growing DAG. When it exceeds GPU memory, CUDA can store up to 2 GiB in system RAM and OpenCL can generate missing nodes on demand. Both reduce hashrate. BzMiner checks each candidate on the CPU. Replace the entire placeholder with your Core Space mainnet address including the cfx: prefix. Use --worker for the rig name. Never enter recovery words or wallet passwords. |
 | `cn/gpu` (or `cn`) | Conceal | 1% | NVIDIA · AMD · Intel · Apple · CPU | A privacy chain with on-chain deposits and interest, on CryptoNight-GPU since its 2021 fork. |
 | `cn/gpu` (or `cn`) | Ryo | 1% | NVIDIA · AMD · Intel · Apple · CPU | The chain CryptoNight-GPU was written for; mined here through MoneroOcean. |
@@ -28,11 +28,12 @@ Join us on Discord: https://discord.gg/NRty3PCVdB
 | `quantus` | Quantus | 2% | NVIDIA · AMD · Intel Battlemage · CPU | A post-quantum proof-of-work chain. Its hash is Poseidon2 over the 64-bit Goldilocks field, which is arithmetic rather than memory work, so it runs on the GPU and the CPU alike. Also mines solo against your own node. Wallet addresses start with 'q' and are 49 characters long. |
 | `randomx`, `rx/0`, `xmr`, `monero`, `zeph`, `zephyr`, `sal`, `salvium` | Monero, Zephyr, Salvium | 1% | NVIDIA · AMD · CPU | A privacy chain that hides sender, receiver and amount by default. RandomX (rx/0) is deliberately CPU-friendly and ASIC-hostile; it runs on a GPU too, but slower than the CPU beside it. A Monero address. The worker name is a separate --worker argument, not a suffix on the address. |
 | `sha256d` | — | none | NVIDIA · AMD · Intel · CPU | The open-source SDK example: a complete algorithm plugin - CPU and GPU kernels, pool-stratum scaffold, bench job source. Not worth mining; SHA-256d is ASIC territory. |
+| `tenrai`, `trai`, `tenq` | Tenrai | 1% | NVIDIA · AMD · Intel · Apple | Tenrai, a post-quantum layer-1 mined with TenQ. A Tenrai address (trai1...). Pools take address.worker as the login. |
 | `verus`, `verushash` | VERUS | 1% | NVIDIA · AMD · Intel · Apple · CPU | A hybrid proof-of-work / proof-of-stake chain with an identity and currency protocol on top. VerusHash v2.3 (solution v9 and later, since the December 4, 2026 fork) mines on the CPU and GPUs; older work still mines v2.2. A Verus R-address. The worker name is a separate --worker argument, not a suffix on the address. |
 | `warthog` | Warthog | 2% | NVIDIA · AMD · Intel · Apple **and** CPU | A chain whose janushash proof-of-work is deliberately split across both processors: the GPU filters sha256t and the CPU runs VerusHash over the same nonces. Neither half finds anything alone. Wallet addresses are 48 hex characters. |
 | `x16rv2`, `bcbo`, `bitcoboost` | BitcoBoost | 1% | NVIDIA · AMD · Intel · Apple · CPU | BitcoBoost, a Bitcoin Core fork mined with X16RV2. A BitcoBoost bech32 address (bb1q...). The pool pays it directly in the block's coinbase; there is no account to register. |
 | `xelis` | XELIS | 1% | NVIDIA · AMD · Intel · CPU | A privacy-oriented BlockDAG with encrypted balances and homomorphic transfers. Wallet addresses start with 'xel:'. |
-| `zecnero`, `zmr`, `rx/zecnero2`, `randomx/zecnero2`, `rx/zmr2`, `randomzecnero`, `rx/zecnero`, `randomx/zecnero`, `rx/zmr` | Zecnero | 1% | CPU | A shielded Orchard privacy chain mined on the CPU with RandomX v2 (`rx/zecnero2`, Argon2d salt `ZecneroRX\x01`, 384-instruction VM programs, 4-round AES register mixing and Blake2b-256 PoW commitments). A lowercase Zecnero Unified Address (`nu1...`, 107 characters) or transparent coinbase address (`N1...`). The worker name is passed via --worker. |
+| `zecnero`, `zmr`, `rx/zecnero2`, `randomx/zecnero2`, `rx/zmr2`, `randomzecnero`, `rx/zecnero`, `randomx/zecnero`, `rx/zmr` | Zecnero | 1% | CPU | A shielded Orchard privacy chain mined on the CPU with RandomX v2 (`rx/zecnero2`). A lowercase Zecnero Unified Address (`nu1...`, 107 characters) or transparent coinbase address (`N1...`). The worker name is passed via --worker. |
 
 **Warthog needs both a GPU and the CPU.** Neither half finds anything alone, so
 disabling either one stops the rig. Every other algorithm mines on whichever of
@@ -45,8 +46,8 @@ Each coin has its own address format, so the wallet changes with the name.
 
 "Intel" means an Intel Arc or integrated GPU through OpenCL; "Apple" means an
 Apple Silicon GPU through Metal, on macOS. Algorithms with a Metal path —
-including `ergo`, `kawpow`, `pearl`, `verus`, `warthog`, `ethash`, `cn` and
-`x16rv2` — use the GPU on a Mac. `xelis`, `randomx` and `zecnero` mine on the CPU there,
+including `ergo`, `kawpow`, `pearl`, `verus`, `warthog`, `ethash`, `cn`, `tenrai`
+and `x16rv2` — use the GPU on a Mac. `xelis`, `randomx` and `zecnero` mine on the CPU there,
 and `pearl`, `verus`, `cn` and `x16rv2` can use both. macOS has had no CUDA
 since 10.13, and OpenCL on an Apple GPU is left to Metal, so an algorithm
 without a Metal kernel simply has no Mac GPU to use.
@@ -137,17 +138,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v100.99_docker.tar.gz` below.
+`bzminer_v101.00_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v100.99_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v101.00_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v100.99_docker.tar.gz && cd bzminer_v100.99_docker
-curl -LO .../bzminer_v100.99_linux.tar.gz
+tar xzf bzminer_v101.00_docker.tar.gz && cd bzminer_v101.00_docker
+curl -LO .../bzminer_v101.00_linux.tar.gz
 ./build.sh
 ```
 
@@ -157,7 +158,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v100.99 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v101.00 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -299,13 +300,11 @@ about 16 MiB every 524,288 blocks. Allow extra room for the light cache
 and work buffers. If the DAG exceeds free GPU memory, mining runs
 **much more slowly**.
 
-* On NVIDIA, BzMiner can keep up to 2 GiB per GPU in pinned system RAM
-  on Linux and Windows. It leaves at least 2 GiB of available RAM at
-  allocation time. The log shows the memory split. PCIe speed matters,
-  especially on risers.
-* On AMD and Intel, BzMiner caches part of each page and generates the
-  rest as needed. The log shows how many of the four nodes per page fit.
-  Zero means all four are generated on demand.
+* On NVIDIA, BzMiner can keep up to 2 GiB per GPU in system RAM on Linux
+  and Windows, and always leaves at least 2 GiB of RAM free. The log shows
+  the split. PCIe speed matters, especially on risers.
+* On AMD and Intel, BzMiner computes the part that does not fit as it is
+  needed, which is slower. The log shows how much fits.
 
 ```bash
 ./bzminer -a cfx -p stratum+tcp://cfx.kryptex.network:7027 -w cfx:YOUR_CFX_ADDRESS_HERE --pass x --worker rig1
@@ -321,16 +320,12 @@ recovery words.** The **1% dev fee** mines CFX on [Kryptex](https://pool.kryptex
 Run `./bzminer -a cfx --bench` to test the GPU without a wallet or pool.
 On CUDA, start with the default of 4,194,304 nonces per batch. Try
 `--intensity 256` for up to 16,777,216 nonces per batch. With the full
-DAG on a GeForce RTX 30 or 50 series card, BzMiner can divide this
-larger batch between two CUDA streams. This lets it check for a new
-job before finishing the entire batch. On the desktop RTX 3060, this
-mode checks for job changes every 262,144 nonces or sooner. It can
-increase CPU use. Compare accepted work and
-power over several hours before keeping the change.
+DAG on a GeForce RTX 30 or 50 series card, BzMiner still picks up a new
+job quickly at that size. It can increase CPU use. Compare accepted work
+and power over several hours before keeping the change.
 
-On AMD Radeon Pro VII and Instinct MI50/MI60 cards using the native
-`gfx906` kernel with a full DAG, the default allows up to 524,288 nonces
-per launch. This can raise board power and hotspot temperature. If cooling
+On AMD Radeon Pro VII and Instinct MI50/MI60 cards with the full DAG in
+VRAM, the default allows up to 524,288 nonces per launch. This can raise board power and hotspot temperature. If cooling
 is limited, start with `--intensity 1` for 65,536 nonces per launch and
 check temperatures after warm-up. Try `--intensity 2` for 131,072 nonces
 if cooling allows. On a mixed rig, set `devices[].intensity` for the
@@ -344,10 +339,9 @@ is a pause at startup while it is generated, and again each time the chain cross
 an epoch. A card without the room is reported and skipped rather than quietly
 producing nothing.
 
-On older AMD OpenCL drivers, Ethash and etchash automatically select a native
-kernel for `Ellesmere` (including RX 470 and RX 480), `Tonga` or `Spectre`.
-These kernels work without SPIR-V 1.4 and split the DAG into buffers of up to
-1 GiB each. The whole DAG must still fit in VRAM with 256 MiB to spare.
+Ethash and etchash also run on older AMD OpenCL drivers on `Ellesmere`
+(including RX 470 and RX 480), `Tonga` and `Spectre` cards. The whole DAG must
+fit in VRAM with 256 MiB to spare.
 
 **The `-a` name picks the chain, and it is not interchangeable.** Ethash and
 etchash are the same algorithm, but ECIP-1099 halved Ethereum Classic's epoch, so
@@ -410,92 +404,14 @@ MoneroOcean takes any KawPow coin and pays in XMR:
   -w 4YOUR_MONERO_WALLET --pass "rig1~kawpow"
 ```
 
-No CUDA toolkit, NVRTC, ROCm compiler or Metal source is needed on the rig.
-NVIDIA specializes KawPow's three-block random program through the driver's PTX
-JIT with precompiled cubins as a fallback; AMD uses offline-native gfx code
-objects and Apple a portable offline metallib, neither of which compiles anything
-at runtime.
+No CUDA toolkit, ROCm or other compiler is needed on the rig: the GPU driver is
+enough.
 
 ### Pearl
 
 A zk proof-of-work: every share is a STARK proof, so it is far heavier per hash
 than an ordinary algorithm and the hashrate numbers look small by comparison.
 That is normal — judge it by accepted shares.
-
-**K3 is the default** for standalone Pearl V3 on eligible RTX 30 and 40
-series cards with at least 7 GiB of VRAM. It can raise hashrate and power
-draw. For lower CPU use and potentially better efficiency, add
-`--pearl-mode x8` to your mining command or add the following top-level
-setting to `config.txt` and restart.
-
-```json
-{ "pearl": { "mode": "x8" } }
-```
-
-The RTX 6000 Ada also uses the long-K Pearl V3 kernels. Select
-`--pearl-mode x8` to run the efficient X8 path on that card.
-
-The mode applies to all eligible cards. Use `--pearl-mode k3` to restore
-the default. K3 requires Windows or Linux x64, AVX2, POPCNT and at least
-eight available logical processors. The planner leaves two logical
-processors free and divides the remaining workers evenly among eligible
-cards, with 4 to 32 workers per card. Cards mine on X8 while waiting for
-a plan or if there are too few workers. Power can change when a plan
-becomes ready. GPU efficiency excludes CPU power.
-
-If two consecutive jobs change before K3 can use its first plan, the
-planner pauses for 30 seconds while the card keeps mining on X8.
-K3 then retries automatically, even if the job stays the same.
-
-On RTX 50 series cards, standalone Pearl V3 uses X8 by default. To test
-the experimental 8×16 K3 search on a whole GPU, set the environment
-variable `BZ_PEARL_K3_SM120=1` before starting bzminer. In tests on the
-5070 Ti, 5070 and 5060 Ti, K3 was slower and less efficient than X8.
-Unset the variable or use `--pearl-mode x8` to disable the experiment.
-
-The **40 GiB CMP 170HX with 70 SMs** has its own experimental K3
-search for standalone Pearl V3. Use `--pearl-cmp-k3 1` or merge
-`"pearl": {"mode":"k3","cmp_k3":1}` into `config.txt`. This adds one CPU
-planner per CMP and uses about 6 GiB more GPU memory. Mining starts
-on the usual paired kernel while the planner runs. Power may rise
-when it switches. Use `--pearl-cmp-k3 0` (the default) to disable
-it. Choosing `--pearl-mode x8` also keeps the CMP on its usual path.
-The 64 GiB model and other CMP cards keep their existing kernels.
-
-K3 skips redundant calculations when planning matrix products. CPUs with
-AVX-512 also hash zero rows in batches. The RTX 3060 (28 SMs), RTX 3070 Ti
-(48 SMs), RTX 4070 Ti SUPER (66 SMs) and desktop RTX 4090 (128 SMs) reuse
-each plan across four sets of rows. This saves CPU work on long jobs
-and uses about 48 MiB more GPU memory and 72 MiB more system memory per
-card than a single set. All four models also use a specialized
-kernel. If the CPU cannot verify that the intermediate sums fit the
-kernel's range, mining continues on X8.
-
-On the 28-SM RTX 3060 and 48-SM RTX 3070 Ti, K3 now uses eight sets
-of columns per plan to reduce CPU use on long jobs. The 3060 also
-groups work to reuse more data in cache. To reduce memory use, set
-`--pearl-k3-bmult 2` on the 3060 or `--pearl-k3-bmult 4` on the 3070 Ti.
-Each set you remove saves about 8 MiB of GPU memory and 12 MiB of
-system memory per card when planning independently.
-
-Cards preparing the same job with matching matrix sizes share the initial
-CPU work and host memory for the common data. Each card searches its own
-work. With four to six CPU workers per card, the 28-SM 3060 and 48-SM
-3070 Ti skip some retries on the hardest parts of the first plan.
-This reduces CPU work and can start K3 sooner, with a small possible
-drop in peak hashrate. The miner still verifies the complete plan.
-Later plans for that job use the full search.
-
-For long jobs on the desktop 4090, `--pearl-k3-bmult 16` reuses each plan
-across 16 sets of columns. This was the setting in our power tests.
-The default is six or eight on that card and four on the 4070 Ti SUPER.
-Set `pearl.k3_bmult` in the same JSON object (`"k3_bmult": 16`).
-Use 0 for automatic selection or 1 through 16 for a fixed count.
-Larger values require more memory and take longer to prepare when
-the pool changes jobs. X8 ignores this setting. If you previously set
-`BZ_PEARL_K3=0`, switch to `--pearl-mode x8`. Move any
-`BZ_PEARL_K3_BMULT` value to `--pearl-k3-bmult`. The miner no longer
-reads either variable.
 
 ```bash
 ./bzminer -a pearl -p stratum+tcp://us.pearl.herominers.com:1200 -w prl1YOUR_WALLET --worker rig1
@@ -514,40 +430,80 @@ Pools: `stratum+tcp://us.pearl.herominers.com:1200` ·
 `stratum+tcp://prl-us.kryptex.network:7048` ·
 `stratum+tcp://pearl-cpu-eu1.luckypool.io:3370`.
 
-On direct Pearl Stratum connections, BzMiner reconnects or tries the next
-configured pool if a share has been pending for a minute and the pool has sent
-no messages for that time. The log identifies the silent connection.
-
 Pearl also mines **solo** — point `-p` at your own node's RPC URL instead of a
 pool.
 
-NVIDIA Hopper (`sm_90`) GPUs — including H100 PCIe, H100 NVL, H100 SXM, H200,
-and MIG partitions with ≥ 8 GB VRAM — automatically use the native `sm_90a`
-WGMMA Pearl kernel (any CUDA 12 driver; no extra flags required). The tuned
-H100 profiles need a CUDA 13 driver (R580 or newer).
+If a share has been waiting for a minute and the pool has sent nothing in that
+time, bzminer reconnects or moves to the next configured pool. The log names the
+silent connection.
 
-For Pearl v4 jobs on an FP8-enabled build, NVIDIA Hopper (`sm_90`) GPUs use
-native `sm_90a` WGMMA H100 FP8 tensor cores automatically (`BZ_PEARL_FP8_HOPPER=0`
-or `BZ_PEARL_FP8_DEVICE=b200` falls back to scalar B200 emulation). On supported
-NVIDIA Ada GPUs, set `BZ_PEARL_FP8_DEVICE=h100` to use H100-compatible FP8
-arithmetic. The miner picks the search's block shape for the card;
-`BZ_PEARL_FP8_H100_BLOCK=queue64`, `queue96`, `ring96`, `slot64`, `slot96`,
-`slot96r`, `slot96rp` or `wide` overrides it. The RTX 4090 uses `slot96rp`.
+#### Boost mode
 
-On an FP8-enabled build, the GeForce RTX 5070 Ti automatically uses the tuned
-Blackwell B200 search when the card has enough free VRAM.
-During standalone mining, the tuned RTX 5060 Ti 8 GB, 5070, 5070 Ti and
-RTX PRO 6000 Blackwell profiles generate inputs in alternating groups of
-16 values. This can lower board power or sustain higher clocks at the
-same power limit. The input change does not adjust clocks or fans.
-CUDA B200 mining uses less PCIe traffic and CPU time to build and check share
-proofs.
+NVIDIA RTX 30 and 40 series cards and the RTX 6000 Ada have a **boost mode** for
+Pearl V3 that spends CPU time to raise hashrate. It is off by default on these
+cards. Boost can also raise power draw, so whether it earns more depends on the
+card, the overclock and your electricity price. An
+[OC sweep](#find-a-mining-overclock-with-an-oc-sweep) with
+`--oc-sweep-pearl-mode both` compares the two on your card.
 
-On a full Ampere SM86 GPU with a CUDA 13 driver, set
-`BZ_PEARL_FP8_DEVICE=h100` and `BZ_PEARL_FP8_H100_SM86=1` for the experimental
-H100-compatible search. When the card's tensor cores run FP32 accumulate at
-full rate, as on a tensor-unlocked card, the miner picks a faster search for
-it automatically. `BZ_PEARL_FP8_H100_SM86_SEARCH=signmax` keeps the earlier one.
+```bash
+./bzminer -a pearl -p ... -w ... --pearl-boost          # boost every supported card
+./bzminer -a pearl -p ... -w ... --pearl-boost 1,3      # boost devices 1 and 3 only
+```
+
+Use the indexes from the miner's device list. The CPU can occupy index 0 even
+with CPU mining disabled. To keep a boost selection, save it in `config.txt`, as a
+list of indexes or `"all"`:
+
+```json
+{ "pearl": { "boost": "1,3" } }
+```
+
+`--pearl-mode k3` turns boost on for every supported card, `--pearl-mode x8`
+turns it off and `--pearl-mode auto` restores the default. `--pearl-mode` on the
+command line overrides a boost list saved in `config.txt`. Boost was the default
+before v101.00: add `--pearl-boost` to keep it.
+
+Boost needs:
+
+- at least 7 GiB of VRAM on the card,
+- a Windows or Linux x64 rig with a CPU that has AVX2 and at least eight logical
+  processors. bzminer leaves two of them free and shares the rest among the
+  boosted cards,
+- Pearl mined on its own, not dual mining.
+
+A card mines in the standard mode while boost gets ready, and whenever there is
+not enough CPU for it. If jobs change faster than boost can start, it stands down
+for 30 seconds and then tries again. The TH/W shown for a boosted card does not
+include the CPU's power. The standard mode uses a little CPU too: one thread per
+RTX 30 or 40 series card and up to four per RTX 50 series card.
+
+`--pearl-k3-bmult <n>` sets how much preparation boost reuses (`"k3_bmult"` in the
+same `"pearl"` object). Larger values save CPU time on long jobs but use more
+memory and take longer to start after a job change. The default, `0`, picks a
+value for each card. Some starting points:
+
+- RTX 3060 or RTX 3070 Ti short on memory: `--pearl-k3-bmult 2` (3060) or `4`
+  (3070 Ti).
+- RTX 3060 Ti on a pool that changes jobs often: `--pearl-k3-bmult 8` cut CPU use
+  from about 7.4 cores to 2.3 in our test, for 6 W more board power and about
+  80 MiB more GPU memory.
+- RTX 4090 on long jobs: `--pearl-k3-bmult 16`.
+
+On the **40 GiB CMP 170HX**, boost is on by default. It uses about 4 GiB more GPU
+memory and can raise board power; `--pearl-cmp-k3 0` turns it off. With a boost
+list, include the CMP in the list. The 64 GiB model and other CMP cards are not
+affected.
+
+RTX 50 series cards stay in the standard mode, which measured faster on them.
+
+#### Other GPUs
+
+NVIDIA Hopper GPUs — H100 PCIe, H100 NVL, H100 SXM, H200, and MIG partitions
+with at least 8 GB of VRAM — mine Pearl with any CUDA 12 driver and need no extra
+flags. The fastest H100 profiles need a CUDA 13 driver (R580 or newer).
+
+**Pearl FP8** mining will be available when the Pearl chain updates to FP8.
 
 ### NebHash — Neural Engine Byte (NEB)
 
@@ -558,7 +514,7 @@ profiles:
 
 - **Kepler (slot 0):** compute- and cache-bound; benefits from locking NVIDIA
   memory down (`mem=810`) so more power budget goes to core clocks. RTX 40-series
-  cards differ: see [NebHash on RTX 40-series](#nebhash-on-rtx-40-series-the-kernel-and-two-overclocks).
+  cards differ: see [NebHash on RTX 40-series](#nebhash-on-rtx-40-series-speed-and-two-overclocks).
 - **TESS (slot 1):** much higher hashrate and memory-bandwidth-sensitive;
   benefits from higher memory clocks (`mem=5001` on RTX 30/40 series,
   `mem=7001` on RTX 50-series Blackwell GDDR7).
@@ -584,7 +540,7 @@ What each mode does from block 30420:
 | Mode | From block 30420 |
 |---|---|
 | `-a nebhash` | Mines the combined ticket. Nothing to change. |
-| `-a nebhash` + `--oc-algo neb_kepler ... --oc-algo neb_tess ...` | Combined jobs run on the **`neb_kepler`** clocks, since every attempt is bound by the Kepler model: memory `810` on NVIDIA, which on an RTX 3090 cut power without costing hashrate (the same rate with memory at 810 and at stock, at a quarter less board power). RTX 40-series cards differ: there memory `810` costs hashrate, see [NebHash on RTX 40-series](#nebhash-on-rtx-40-series-the-kernel-and-two-overclocks). `--oc-algo nebhash ...` gives combined jobs clocks of their own. |
+| `-a nebhash` + `--oc-algo neb_kepler ... --oc-algo neb_tess ...` | Combined jobs run on the **`neb_kepler`** clocks, since every attempt is bound by the Kepler model: memory `810` on NVIDIA, which on an RTX 3090 cut power without costing hashrate (the same rate with memory at 810 and at stock, at a quarter less board power). RTX 40-series cards differ: there memory `810` costs hashrate, see [NebHash on RTX 40-series](#nebhash-on-rtx-40-series-speed-and-two-overclocks). `--oc-algo nebhash ...` gives combined jobs clocks of their own. |
 | `-a neb_tess` / `-a neb_kepler` | There are no single-dataset jobs left to wait for, so each mines the combined ticket like `-a nebhash`; the log says so once. |
 | `--a1 neb_tess --a2 neb_kepler` | Every job counts as live for the first algorithm, so only pool 1 is mined. Use `-a nebhash` on one pool. |
 | `--a1 nebhash --a2 pearl` (`start_neb_pearl`) | Keeps parallel dual mining: the combined ticket runs beside Pearl. |
@@ -595,11 +551,11 @@ What each mode does from block 30420:
 | Mode | Command / Script | When to use it |
 |---|---|---|
 | **Regular NebHash** | `-a nebhash` (`start_nebhash`) | Simplest setup. Mines both Kepler and TESS on one pool; ideal for AMD rigs, CPU, or stock NVIDIA cards. |
-| **Regular + per-slot OC** | `-a nebhash --oc-algo neb_kepler ... --oc-algo neb_tess ...` | **Best for NVIDIA rigs mining NEB full-time.** One pool connection, zero reconnects, zero duplicate VRAM — automatically drops memory to `810` on Kepler and raises it on TESS. RTX 40-series cards differ on memory `810`: see [NebHash on RTX 40-series](#nebhash-on-rtx-40-series-the-kernel-and-two-overclocks). |
+| **Regular + per-slot OC** | `-a nebhash --oc-algo neb_kepler ... --oc-algo neb_tess ...` | **Best for NVIDIA rigs mining NEB full-time.** One pool connection, zero reconnects, zero duplicate VRAM — automatically drops memory to `810` on Kepler and raises it on TESS. RTX 40-series cards differ on memory `810`: see [NebHash on RTX 40-series](#nebhash-on-rtx-40-series-speed-and-two-overclocks). |
 | **TESS only** | `-a neb_tess` | Mines only TESS (slot 1) and parks idle during Kepler windows. Use when testing TESS or pairing with an external workload. |
 | **Kepler only** | `-a neb_kepler` | Mines only Kepler (slot 0) and parks idle during TESS windows. Use when dedicating a core-tuned / low-memory rig strictly to Kepler. |
 | **TESS on Pool 1 + Kepler on Pool 2** | `--a1 neb_tess --a2 neb_kepler --p1 ... --p2 ...` | Mines each slot to a **different pool or wallet** with full VRAM release and automatic per-slot OC on every switch. |
-| **NebHash + Pearl (parallel dual)** | `--a1 nebhash --a2 pearl` (`start_neb_pearl`) | **True simultaneous dual mining on NVIDIA RTX 30/40/50 series (`sm_86`/`sm_89`/`sm_120`, ≥ 8 GB VRAM).** Runs NebHash (INT32 ALU) and Pearl (Tensor cores) in parallel on the same GPU (~110–122% combined throughput after automatic startup calibration). Either order (`--a1 nebhash --a2 pearl` or `--a1 pearl --a2 nebhash`) works. |
+| **NebHash + Pearl (parallel dual)** | `--a1 nebhash --a2 pearl` (`start_neb_pearl`) | **True simultaneous dual mining on NVIDIA RTX 30/40/50 series (≥ 8 GB VRAM).** Runs NebHash and Pearl at the same time on the same GPU (~110–122% combined throughput after a short calibration at startup). Either order (`--a1 nebhash --a2 pearl` or `--a1 pearl --a2 nebhash`) works. |
 | **NebHash TESS + Pearl (switching)** | `--a1 neb_tess --a2 pearl` | **Exclusive full-VRAM priority switching (NVIDIA & AMD).** Mines `neb_tess` on Priority 1 whenever TESS is active and automatically mines `pearl` during Kepler windows, keeping both pools connected, releasing 100% of VRAM on each switch, and swapping clocks automatically. |
 
 #### Commands
@@ -654,17 +610,10 @@ Pools: `stratum+ssl://us-neb.2miners.com:19494` ·
 `nebhash2`, `nebhash-v2`, `neb_kepler`, `nebhash_kepler`, `neb_tess`,
 `nebhash_tess`.
 
-#### NebHash on RTX 40-series: the kernel and two overclocks
+#### NebHash on RTX 40-series: speed and two overclocks
 
-RTX 40-series cards have a combined-ticket kernel of their own from this
-release. On an RTX 4090, the one card it was measured on, it gave 8 to 11% more
-hashrate than the previous kernel at the same settings. That was measured in
-December 2026 on Kepler models with 30 to 31% of their samples active; on a
-denser model (40% active) one pair of runs measured 7%.
-
-RTX 30-series and RTX 50-series cards use the same kernel. At stock settings,
-in the same kind of test (the same jobs for both kernels, every share verified
-by the pool, the two kernels taking turns), it gave:
+On an RTX 4090, the combined ticket mines 8 to 11% faster than in earlier
+releases at the same settings. RTX 30 and 50 series cards gained too, at stock:
 
 | card | hashrate | hashrate per watt |
 |---|---|---|
@@ -672,33 +621,18 @@ by the pool, the two kernels taking turns), it gave:
 | RTX 3060 (12 GB) | +3.4% | +3.4% |
 | RTX 5070 Ti | +5.6% | +8.4% |
 
-RTX 50-series cards use it with an R570/R575 driver too, but there it gains
-less: in the kernels built for those drivers it measured the same hashrate as
-the previous kernel and about 4% more hashrate per watt. Other NVIDIA cards (RTX 20-series, A100,
-CMP cards, H100, B200) keep the previous kernel: on the one CMP 170HX measured
-it was 0.8% slower, and the others were not measured.
-
-bzminer selects the kernel by itself. Each job's `nebhash combined tables ready`
-log line prints the density of the model (`Kepler active`) and says which kernel
-runs:
-
-- the line ends in `lean kernel`: the new kernel is in use;
-- the line ends in `lean kernel, not parking (...)`: the new kernel is in use in
-  a slightly slower form, with the same results;
-- the line ends in `lean kernel not used (...)`: the job's tables do not fit the
-  new kernel, and the previous one runs;
-- the line has none of these endings: the previous kernel runs. That is the case
-  on the other cards named above and in dual mining.
+With an R570/R575 driver, RTX 50-series cards gain less: the same hashrate and
+about 4% more hashrate per watt. Other NVIDIA cards (RTX 20-series, A100, CMP
+cards, H100, B200) and dual mining are unchanged. bzminer picks the faster path
+by itself.
 
 The hashrate follows the network's current Kepler model, block by block: one RTX
 4090 at one setting did 1.72 GH/s on one model and 2.02 GH/s on the next.
 Compare settings, or miners, on the same blocks.
 
 On these cards memory at `810` is an efficiency setting, not a free one. On an
-RTX 4090 at a 2000 MHz core lock it cost 5.5% of the hashrate (with a standard
-error of 1.6%, from four mining runs) and saved 25 W, which is 5.7% more
-hashrate per watt; a kernel bench at the same lock measured 2.7% less hashrate
-and 17 W less. `5001` keeps the full rate. The table above gives an RTX 3090
+RTX 4090 at a 2000 MHz core lock it cost about 5.5% of the hashrate and saved
+25 W, which is 5.7% more hashrate per watt. `5001` keeps the full rate. The table above gives an RTX 3090
 measurement in which memory `810` cost no hashrate; that does not carry over to
 these cards.
 
@@ -723,10 +657,8 @@ the same three blocks: the hashrate command gave 1.84 GH/s at 386 W (one run,
 (three runs, 2026-12-11). In one of those three runs bzminer reported the
 voltage lock as `partly applied` and held the card at 780 mV instead of 775 mV.
 
-The efficiency setting is not this card's limit. It runs 50 MHz slower and 25 mV
-higher than the last point that ran clean on a kernel bench during development
-(2050 MHz at 750 mV), and the highest clock that holds at 775 mV was not
-searched.
+The efficiency setting is not this card's limit: the highest clock that holds at
+775 mV was not searched.
 
 Both commands are one card's values. The lowest voltage that runs clean differs
 from card to card: start 20 mV higher and step down. Keep a
@@ -748,6 +680,11 @@ which is the pool's documented login. The order of X16RV2's sixteen hash functio
 changes with every block, so the rate moves a little from block to block; judge a
 card over several blocks. Accepted `-a` names: `bcbo`, `bitcoboost`, `x16rv2`.
 
+On the CPU, bzminer uses the fastest of AVX-512, AVX2 or ARM NEON that the
+processor supports, and the log names the one it picked.
+`--disable_avx512`, `--disable_vaes` and `--disable_avx2` step it down, to measure
+what each instruction set is worth on a rig.
+
 **Solo mining** points `-p` at your own synced BitcoBoost node's RPC instead
 (`server=1` and RPC credentials in its config):
 
@@ -760,6 +697,53 @@ the founder reward BitcoBoost's blocks must carry. Use `rpcuser` / `rpcpassword`
 rather than the node's `.cookie`, which changes every time the node starts. A miner
 on another machine needs `rpcbind` and `rpcallowip` set on the node. The 1% dev
 fee still mines on BitcoBoost's pool during solo mining.
+
+### Tenrai (TRAI) — TenQ
+
+```bash
+./bzminer -a tenrai -p stratum+ssl://trai.suprnova.cc:8686 -w trai1YOUR_TENRAI_ADDRESS_HERE -r rig1
+```
+
+Use `-a tenrai`, `-a trai` or `-a tenq`. Pools receive `address.worker` as the login.
+`start_tenrai.bat` or `start_tenrai.sh` in the release folder runs this command.
+It also contains commented-out lines for Suprnova over plain TCP, solo mining,
+a low-power core lock and an OC sweep. Suprnova offers TLS on port 8686. The
+Tenrai project's own pool and reference bridge require a build with
+post-quantum TLS key exchange.
+
+TenQ supports NVIDIA (CUDA), Intel Arc (OpenCL) and Apple Silicon (Metal).
+AMD OpenCL support is experimental and awaits hardware testing. Allow about
+2.4 GiB of free GPU memory. The GPU builds a 2 GiB dataset at startup and
+every 34,560 heights. This takes about a second on an RTX 5090 and 25 seconds
+on an M2. Some Intel and AMD devices show "compiling kernels" for a while the
+first time they start.
+
+Memory bandwidth limits the rate. A lower core clock can save power with
+little loss of speed. On an RTX 4090, a 1900 MHz core lock cut power from
+373 W to 267 W while keeping the rate near 7.6 MH/s. On NVIDIA, bzminer tunes
+itself to each card during the first moments of mining.
+
+For **solo mining**, point `-p` at your synced node's mining listener.
+
+```bash
+./bzminer -a tenrai -p http://127.0.0.1:28702 -w trai1YOUR_TENRAI_ADDRESS_HERE
+```
+
+`-w` sets the address for the block reward. The miner polls for work every
+second. It holds a template with transactions for up to five seconds and
+refreshes it after a find. The 1% dev fee mines on Suprnova in both pool
+and solo modes.
+
+The miner selects TRAI for earnings automatically. For OC sweep pricing,
+use `--oc-sweep-coin trai` or select Tenrai in the dashboard's Economics
+panel. The Tenrai API supplies difficulty and block rewards. Suprnova
+supplies the SafeTrade quote. If a fresh quote is unavailable, use
+`--coin-price` to enter your own. A sweep tests one card, chosen by its PCI
+address from `--gpu-info`:
+
+```bash
+./bzminer -a tenrai --devices 23:0 --oc-sweep --oc-sweep-coin trai --electricity-cost 0.13 --pool-fee 1
+```
 
 ### RandomX — Monero
 
@@ -794,10 +778,7 @@ Pools: `stratum+tcp://zmr.rabidmining.com:9033` (plus regional `na-east-zmr`,
 `stratum+ssl://stratum.zecnero.org:3334` · `stratum+tcp://zmr.ariabrain.com:3394` ·
 `stratum+tcp://zmr.suprnova.cc:8394`.
 
-Zecnero runs RandomX v2 (`rx/zecnero2`, 384-instruction VM programs, 4-round
-per-iteration AES register mixing, Zecnero's `ZecneroRX\x01` Argon2d salt and
-Blake2b-256 PoW commitments) through native x86-64 (SSE2, AVX2/BMI2,
-AVX-512/VAES) and ARM64 (Apple Silicon and Linux AArch64) JIT compilers. Like
+Zecnero mines on x86-64 and ARM64 CPUs (Apple Silicon and Linux AArch64). Like
 RandomX, it wants **2080 MB for its dataset (replicated per NUMA socket) plus
 2 MB per mining thread** on huge pages, plus Administrator/PawnIO (Windows) or
 `sudo` (Linux) for hardware-prefetcher MSR tuning. Zecnero Orchard Unified
@@ -822,6 +803,24 @@ GPUs only.
 Pools: `stratum+tcp://na.luckpool.net:3956` · `stratum+ssl://bzdev.vipor.net:5140`.
 The wallet is a Verus R-address, optionally with `.worker` appended — that form
 carries the worker name, so `--worker` is not needed.
+
+**Solo mining** points `-p` at your own synced Verus node's RPC instead of a
+pool, and needs no pool software in between:
+
+```bash
+./bzminer -a verus -p http://127.0.0.1:27486 --pass RPCUSER:RPCPASSWORD -w YOUR_VERUS_ADDRESS
+```
+
+`27486` is the VRSC node's default RPC port. The node writes `rpcuser`,
+`rpcpassword` and `rpcport` into `VRSC.conf` the first time it runs
+(`~/.komodo/VRSC` on Linux, `%APPDATA%\Komodo\VRSC` on Windows,
+`~/Library/Application Support/Komodo/VRSC` on macOS). A miner on another machine
+also needs that machine in the node's `rpcallowip`. The reward goes to the address
+in `-w`: an R-address, an i-address or an identity name such as `Name@`. BzMiner
+checks every block template for a payment to it before mining. Give every miner on
+one node the same address, because the node keeps a single template for all of them.
+Chains the node merge-mines are submitted too. The node has to be on v1.3.0-1 or
+later for the December 21, 2026 network upgrade.
 
 For a Windows rig with discrete AMD cards, put this batch file beside `bzminer.exe`
 and replace `YOUR_VERUS_ADDRESS` with your wallet address.
@@ -895,7 +894,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v100.99**, the version on this page, so they can be
+Both scripts fetch **v101.00**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -904,7 +903,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v100.99"
+export version="v101.00"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -919,7 +918,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v100.99
+version=v101.00
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -980,18 +979,16 @@ page itself:
 Any other Hugging Face repo can be typed in, and it loads if it is a **safetensors**
 checkpoint with a `tokenizer.json`, one of the architectures in the table below, and
 weights in a format that architecture takes: compressed-tensors int7/int8 per channel,
-fp8, or native FITQ v1 (`.fitq` INT8 Tensor Core trellis) for both dense models and
-DeepSeek-V4.1-Flash MoE, and EXL3 for the large MoE models. Unquantised bf16 weights
-run on the CPU path only. GGUF, CTranslate2 and AWQ files are **not** read — a
-`.gguf` download will not work here. The chat models read text only. Gated
-repositories need a token, either in the page's token box or with `--llm_hf_token`.
+fp8, bzminer's FITQ format (`.fitq`) for dense models and DeepSeek-V4.1-Flash, and
+EXL3 for the large MoE models. Unquantised bf16 weights run on the CPU path only.
+GGUF, CTranslate2 and AWQ files are **not** read — a `.gguf` download will not work
+here. The chat models read text only. Gated repositories need a token, either in the
+page's token box or with `--llm_hf_token`. A checkpoint whose weights disagree with
+its own `model_type` is refused rather than run.
 
-The four dense architectures are the same block with additions: `qwen2` puts a bias on
-q, k and v; `qwen3` adds a per-head RMSNorm on q and k before RoPE; `gemma3_text`
-adds that norm plus a norm on each side of the MLP and alternating sliding-window
-layers. A checkpoint whose weights disagree with its own `model_type` is refused
-rather than run — a `qwen3` without `q_norm`/`k_norm`, or a non-`qwen3` that has
-them, is a mismatch worth stopping for.
+**Converting a model.** The **Model Conversion** tab of the web dashboard turns a
+downloaded checkpoint into a FITQ or EXL3 model folder on the rig itself, at the
+bits per weight you choose, and shows its progress.
 
 | model | `model_type` | |
 |---|---|---|
@@ -1070,8 +1067,7 @@ that names it, rather than quietly dropped: a client never gets an answer from a
 model that did not see its picture. Images and video go to the
 [search model](#image-video-and-text-search-omnievie-4b) instead.
 
-**Serving several people at once** is `--llm_slots` (or the `BZ_LLM_SLOTS`
-environment variable):
+**Serving several people at once** is `--llm_slots`:
 
 ```bash
 ./bzminer --dmon --llm_model pearl-ai/Llama-3.1-8B-Instruct-pearl --llm_slots 16
@@ -1103,134 +1099,21 @@ page:
   a model whose shape cannot be split evenly.
 - **The big MoE models** — GLM-5.3-Flash and DeepSeek-V4.1-Flash — run on any
   number of cards, straight from the downloaded checkpoint with no preparation
-  step. DeepSeek-V4.1 supports intra-rig tensor parallelism across 2, 4, or 8 GPUs
-  for both EXL3 and native FITQ v1 (`.fitq`) checkpoints (with balanced rotated
-  column-split MoE via `BZ_DSV41_MOE_TP=1`, live-verified direct PCIe/NVLink P2P
-  VRAM all-reduce via `BZ_DSV41_P2P=auto`, automatic full-duplex pipelined CPU-L3
-  AVX2 reduction via `BZ_DSV41_XCHG_MODE=auto` when P2P is unavailable, and
-  INT8 wire compression via `BZ_DSV41_XCHG_WIRE=auto|i8|bf16`), and automatically
-  switches homogeneous 4/8-GPU rigs on narrow `x1`/`x2` mining risers to an INT8
-  multi-cohort speculative layer pipeline (`BZ_LLM_PIPELINE=1` / `BZ_LLM_TP=1`
-  override). It limits startup weight read-ahead to 512 MiB and evicts uploaded weight shard pages from the Linux OS
-  page cache (`BZ_LLM_EVICT_UPLOAD=1`) so a 200+ GiB checkpoint stays well within
-  modest host RAM (e.g. ~3 GiB used on 32 GiB rigs). When spare VRAM is available, hot Engram rows
-  are automatically cached on-GPU (`BZ_DSV41_ENG_VRAM_MB=auto`), and Linux host
-  Engram page-cache growth can be capped with `BZ_DSV41_ENG_MAX_RAM_MB`.
-  Point `--llm_engram_dir` at the original table files for on-demand reads.
-  Linux checks a sample of Engram pages on SMB shares and queues cold reads.
-  For sparse misses, try `BZ_DSV41_ENG_QUEUE=exact` to check individual pages
-  and request just the missing ones. This takes extra work on warm tables.
-  The Linux inference kit's `hold_engram.py` can keep the two files open
-  through a restart so the SMB client can reuse cached pages. The OS can
-  reclaim them. A local SSD avoids the network cost on the first read.
-  Short prompts also skip index scoring when every compressed entry fits in attention.
-
-For more DeepSeek context when the weights nearly fill VRAM, set
-`BZ_DSV41_KV_HISTORY=managed` on CUDA devices with concurrent managed access.
-The driver moves compressed attention history as needed. The default is
-`device`. Choose `mapped` to keep this history in pinned host RAM. On two
-96 GiB RTX PRO 6000s, eight 262,144-token slots used 1,780 MiB of managed
-history per card and served an uncached 66,027-token prompt.
-
-For DeepSeek-V4.1-Flash-1017 checkpoints that include `mtp.0..2` draft weights
-(both EXL3 and native FITQ v1 `.fitq`), bzminer includes a **native in-process CUDA
-DSpark MTP speculative drafter** (`BZ_DSV41_DSPARK=auto`, enabled automatically across
-single-GPU, `TP=2/4/8`, and local `PP=2..8` multi-cohort pipelines when spare VRAM
-permits, proposing up to 7 drafts for 1–2 sequences/cohort and 5 for wider batches,
-with zero external Python server or TCP roundtrips). Set
-`BZ_DSV41_DSPARK=mapped` on tight multi-GPU rigs (such as 2× 96 GiB) to keep the
-MTP weights in pinned zero-copy host RAM while keeping only ~15–25 MiB of KV rings
-and scratch in VRAM, `BZ_DSV41_DSPARK=0` to disable, or `BZ_DSV41_DSPARK_CONF`
-(default `0.50`) to tune the confidence cutoff.
-
-For repetitive output on DeepSeek-V4.1-Flash-1017 without MTP weights, try `BZ_DSV41_SPEC=5`
-with `--llm_slots 1` when the full target is on one rig. It looks up up to five
-possible next tokens in the current request and verifies each proposal with the
-target. It is off by default. The benefit depends on the output, and changing
-the verification batch width can change which token wins a close decision.
-
-The experimental native DSpark peer can run the 1017 draft model on a separate
-GPU while the complete target runs on one rig. Start the compatible
-draft service on a trusted private network, set `BZ_DSV41_DSPARK_PEER=host:port`
-and select a proposal cap with `BZ_DSV41_SPEC=1` through `7`. The draft
-service uses five positions by default. For seven fixed proposals, start it
-with `--draft-width 7 --fixed-depth` and set `BZ_DSV41_SPEC=7`. The default
-feature encoding is FP16. `BZ_DSV41_DSPARK_WIRE=i8` reduces network traffic.
-The peer receives token IDs and hidden states over unencrypted TCP. The
-prototype drafts within the first 1,024 committed positions and the target
-continues ordinary decoding beyond that point. The peer and its weights are
-separate from the installed miner.
-
-For a full 1017 target in a local layer pipeline without embedded `mtp.*` weights
-(using context-lookup proposals or an external `BZ_DSV41_DSPARK_PEER`), set `BZ_DSV41_PP_SPEC=1`
-with `BZ_DSV41_SPEC=1` through `7`, `--llm_pipeline true`, `--llm_slots 1`
-and `--llm_pp_pipe false` (checkpoints with `mtp.0..2` enable multi-slot pipelined
-local verification automatically). With a DSpark peer, place layers 37 through 39 on
-the final target GPU. The verifier commits the accepted prefix on each GPU.
-On two RTX PRO 6000s with a 20/20 layer split and a remote RTX 5070 Ti,
-counting rose from about 97 to 222.5 wall tok/s with identical output. The same
-drafter reached 325.8 wall tok/s on those two target GPUs in tensor parallel.
-Changing the verification batch width can alter close greedy decisions.
-
-For a 1017 target split across two rigs, run one LAN worker and enable
-`BZ_DSV41_LAN_SPEC=1` and `BZ_DSV41_SPEC=7` on both processes. Use one
-slot, at least eight rows and eight sampled heads, and `--llm_pp_pipe false`
-on the coordinator. With native DSpark, put layers 37 through 39 on the
-worker and set its `BZ_DSV41_DSPARK_PEER` to the drafter address. Start the
-one-client drafter with `--allow` set to the worker IP. For a dedicated
-connection, `--idle-timeout 0` lets it wait through a slow target load.
-The worker and coordinator verify and commit each accepted prefix.
-
-With one serving slot, run `serve_dspark.py` on the draft host. For two to
-eight independent slots, use `serve_dspark_batch.py` on that host. To test
-five proposals with eight clients, set `BZ_DSV41_SPEC=5`, `BZ_DSV41_HEADS=64`
-and `BZ_LLM_MTP_BATCH=8` on the target. Each slot needs one sampled row for
-its seed plus one per proposal. To overlap drafting and verification when
-all eight slots are active, set `BZ_DSV41_DRAFT_COHORTS=overlap`. The target
-verifies four requests while the peer drafts for the other four. On two RTX
-PRO 6000s with a remote 5070 Ti, this raised eight-client counting from
-929–954 to 1,376 output tok/s. It also improved coding throughput and slowed
-prose. Each new request starts with its own draft history. On the same eight-slot
-service, `BZ_DSV41_OVERLAP_MIN_LIVE=4` also enables overlap at four concurrent
-requests. The default threshold is eight.
-
-For four concurrent requests, set `BZ_DSV41_OVERLAP_MIN_LIVE=4`,
-`BZ_DSV41_SPEC=7` and `BZ_DSV41_HEADS=64` with overlap enabled. The optional
-Linux DSpark peer's `serve_auto_width.py` adapts automatically with the default
-`--single-width 7 --multi-width 5`. When two pairs alternate, it starts at five
-and tries seven if the target accepts most of the proposals. It returns to
-five if verified progress per second fails to improve. Use `--pair-five` or
-`--pair-seven` to force a choice for two active lanes. Larger groups use five.
-For a dedicated target, `--idle-timeout 0` keeps the peer connection open
-between requests. The tested peer also used `--single-grouped --single-fast`
-with the kit's grouped projection patch.
-
-Set `BZ_DSV41_DSPARK_WINDOWED=1` on both the multi-slot 1017 target and the
-v2 draft peer to continue drafting after 1,024 positions. They retain recent
-features for the model's sliding attention window. On a 1,395-token prompt,
-the two PROs and remote Ti returned the same 399-token count at 188 wall tok/s
-with this option and 117 tok/s in both control runs.
+  step. DeepSeek-V4.1 can also share every layer across 2, 4 or 8 GPUs in one rig,
+  for both EXL3 and FITQ checkpoints, and picks the fastest way to connect the
+  cards by itself, mining risers included. A 200+ GiB checkpoint loads without
+  needing much system RAM: about 3 GiB in use on a 32 GiB rig.
+- **DeepSeek-V4.1's Engram tables** can stay where they are: point
+  `--llm_engram_dir` at them. A network share works; a local SSD makes the first
+  reads faster.
+- **Speculative decoding is automatic.** DeepSeek-V4.1-Flash-1017 checkpoints
+  that include their MTP draft weights (`mtp.0..2`) answer faster when there is
+  VRAM to spare for them, with nothing to set.
 
 For Qwen3 checkpoints with the standard thinking switch, chat requests can pass
 `"chat_template_kwargs":{"enable_thinking":false}` to start the answer after an
 empty reasoning block. These checkpoints use a system message only when the
 request supplies one or calls for tools.
-
-When requests arrive together, set `BZ_LLM_BATCH_JOIN_US=2000` to give an idle
-multi-slot server up to 2 ms to collect the first batch. A full batch starts
-immediately. The default is zero, single-slot serving never waits, and active
-decoding continues at its normal pace.
-
-For a tensor-parallel Qwen model on GPUs connected by narrow PCIe links, try
-`BZ_LLM_TP_WIRE=i8`. This compresses the activations exchanged between GPUs
-on the same rig. The default exchange uses BF16. Compare representative
-answers and latency on your cards because the extra rounding can change text.
-
-For block-scaled FP8 models such as Qwen3-14B-FP8, set
-`BZ_LLM_FP8_GEMV_M4=1` on each SM120 rig to use the specialized projection
-when four rows run together. In a two-rig 32/8 layer split, this raised
-eight-client counting throughput from 438.91 to 472.31 aggregate tokens
-per second with the same answers. The option is off by default.
 
 ### Several rigs over the network
 
@@ -1351,10 +1234,7 @@ the same card mines with no model on it:
 Your own numbers will depend on the card, the model and how long the answers are.
 
 Zero at saturation is expected rather than broken: there are no gaps left to mine
-in. A rig that wants hashes regardless can keep mining through requests with
-`BZ_PEARL_GEMM_NO_BUSY_GATE=1`, at the cost of slower answers, and
-`BZ_LLM_SM_PARTITION=<n>` splits the card instead — `n` of its multiprocessors to
-the model, the rest to Pearl, so both run continuously.
+in.
 
 `--llm_mine true` is a different and more experimental thing: it mines the model's
 own arithmetic while it is inferring. It is **off by default and should stay off**
@@ -1392,7 +1272,7 @@ When traffic stops it prints one more line with the number of requests served.
 | `--llm_bind <addr>` | the address to listen on (default `127.0.0.1`) |
 | `--llm_device auto\|cpu\|<list>` | which cards to use. `auto` picks the first that can; a list such as `0,1,2` splits one model across those cards (see [Several GPUs in one rig](#several-gpus-in-one-rig)) |
 | `--llm_ctx <n>` | how much conversation the model can see, in tokens (default `4096`) |
-| `--llm_slots <n>` | how many conversations are answered together (also `BZ_LLM_SLOTS`) |
+| `--llm_slots <n>` | how many conversations are answered together |
 | `--llm_tp_split auto\|equal\|bw\|<ratios>` | how a model is shared between cards in one rig (default `auto`, by VRAM) |
 | `--llm_pipeline <bool>` | give each card whole layers instead of sharing every layer (default `false`) |
 | `--llm_pp_peers <list>` | on the coordinator: the worker rigs, `host:port`, in order (see [Several rigs over the network](#several-rigs-over-the-network)) |
@@ -1489,8 +1369,9 @@ For a coin that is not listed, such as Zecnero, give `--revenue-per-th`.
 - These are estimates, not your pool balance: luck moves real payouts up and down.
 - Only the power the cards report is counted, not the rest of the PC.
 - The totals start at zero with each run.
-- Figures come from WhatToMine, or the BitcoBoost explorer and NonKYC for BCBO, and
-  exchange rates from Coinbase. A lookup sends no wallet, worker name or hardware
+- Most figures come from WhatToMine. BCBO uses the BitcoBoost explorer and NonKYC.
+  TRAI uses the Tenrai API and Suprnova's SafeTrade quote. Coinbase supplies exchange
+  rates. A lookup sends no wallet, worker name or hardware
   details, and uses your [SOCKS5 proxy](#mining-through-a-socks5-proxy) if you set one.
 - The last figures are kept in `coin-prices.txt`, so restarting does not look them up
   again. A failed lookup keeps the earlier ones and is tried again after 10 minutes.
@@ -1656,10 +1537,9 @@ same lines *and* the periodic tables:
 `--log-level info --logfile-level debug` is the useful pair: a readable screen and
 a file worth sending to support.
 
-`--internal-log` additionally shows developer lines — kernel tile shapes, operand
-layouts, per-share prover timings. They are for whoever wrote the kernel, not
-whoever is running it, so they are off at every user level, and this is the only
-way to reach `trace`.
+`--internal-log` additionally shows developer diagnostic lines. They are not
+needed to mine, so they are off at every user level, and this is the only way to
+reach `trace`.
 
 ### `monitor` — the sensor table
 
@@ -2211,6 +2091,13 @@ For a sweep without prices, run the following command directly.
 ./bzminer -a pearl --devices 23:0 --oc-sweep --oc-lock-memory-clock 810 --oc-sweep-seconds 60
 ```
 
+On a card with [Pearl boost](#boost-mode), add `--oc-sweep-pearl-mode both` to
+sweep without boost and then with it. Both passes use your sweep limits and each
+writes its own `summary.txt`; the boost report's directory ends in `-k3`. Open
+the reports for the winning overclocks and the options to reproduce them. Use
+`--oc-sweep-apply` with a single mode (`x8` without boost, `k3` with it). On the
+40 GiB CMP 170HX only a sweep with boost (`k3`) qualifies.
+
 > [!WARNING]
 > Trying overclocks can crash the GPU driver or freeze the PC. Save your work
 > first. Every finished trial is saved, so a crash costs you one trial and
@@ -2244,6 +2131,7 @@ sweep says when it starts what it cannot search and why.
 | Option | What it controls |
 |---|---|
 | `--oc-sweep-mode` | `quick` tests fewer settings, `normal` (default) refines around a promising result, `exhaustive` tries a wider grid. |
+| `--oc-sweep-pearl-mode` | For Pearl V3, `both` compares mining without and with [boost](#boost-mode); `x8` (boost off) or `k3` (boost on) sweeps one. Omit it to use your mining selection. |
 | `--oc-sweep-seconds` | Length of each trial **including warmup**, 10–3600 seconds, default 90. Finalists get separate confirmation trials of the same length. Give a card 60 seconds or more to settle after each change. If hashrate or power is still moving while bzminer measures, the sweep says so and suggests a length. |
 | `--oc-sweep-max-temp` | GPU temperature limit in °C, 40–95, default 80. A trial that reaches it fails. The card cools down, hotter settings are left out and the sweep goes on. |
 | `--oc-sweep-max-power` | Upper bound on power caps in watts, default `0` for automatic. Use `--oc-power-limit` to hold one cap throughout. |
@@ -2554,8 +2442,9 @@ reason and a button that sets a limit below them. The same
 results, report and `oc_profiles.json` go to `oc-sweeps/run-<id>/`. A
 `--oc-sweep` run is shown on the same page.
 
-**Fill from network** and `--oc-sweep-coin` use WhatToMine for the coin and
-Coinbase for the exchange rate, or the BitcoBoost explorer and NonKYC for BCBO.
+**Fill from network** and `--oc-sweep-coin` use WhatToMine for most coins and
+Coinbase for exchange rates. BCBO uses the BitcoBoost explorer and NonKYC.
+TRAI uses the Tenrai API and Suprnova's SafeTrade quote.
 The miner contacts them when you open the **OC Sweep** page with no figures of your own
 in it, press the button or name a coin, and again at each price check.
 `--earnings-interval 0` stops the page from looking them up by itself. Difficulty and block reward are 24-hour
@@ -2699,26 +2588,24 @@ pool-hashrate column it derives from accepted shares.
 | `ethash`, `etchash` | memory bandwidth, almost entirely | memory offset first, then take the power limit down hard — every hash is 8 KB of DAG reads, so the core spends most of its time waiting and the clock buys very little |
 | `kawpow` | memory, with a real core component | memory offset, and a core **lock** rather than a big offset: KawPow's power draw is spiky and boost wanders |
 | `xelis` | memory | memory offset, power limit down; the core buys little |
-| `quantus` | integer compute | tune core clock and voltage, and lock memory low on GeForce. The CMP 170HX 40 GB automatically uses one CUDA stream with 16M batches. |
+| `tenrai` | memory bandwidth, almost entirely | memory offset first, then a low core **lock**: every hash is 128 dependent 1 KB dataset reads, so the core mostly waits |
+| `quantus` | integer compute | tune core clock and voltage, and lock memory low on GeForce |
 | `pearl` | compute (Tensor / INT) | lock memory down (`405` or `810` MHz), lock core clock + core voltage (`--oc-lock-core-clock` + `--oc-lock-core-voltage`), and on dual-rail NVIDIA cards lower XBAR (`--oc-xbar-ratio 0.6 --oc-xbar-min-voltage 675`) |
 | `warthog` | both halves at once | leave the GPU near stock and give the CPU room — the verus stage is what the tuner balances against, and a card pushed until it throttles drags the whole pair down |
 | `randomx`, `zecnero`, `verus` on the CPU | CPU cache and memory | nothing here applies; see [`--cpu_threads`](#how-much-of-the-cpu-mines) |
 
-On a Linux 40 GB CMP 170HX, requesting a 1410 MHz core with a 180 W power limit delivered 411.78 MH/s of verified Quantus work at 178.88 W. The card averaged 1393 MHz core under the cap and held 1215 MHz HBM. For lower power, a 990 MHz core lock with the factory 250 W limit delivered 296.23 MH/s at 79.96 W. The card held 990/1215 MHz throughout all six comparison windows.
+Quantus starting points, each measured on verified work:
 
-On the same rig, the RTX 3070 Ti held 1350/405 MHz with a 675 mV core-voltage request and the RTX 3060 held 1320/405 MHz at a requested 650 mV. Their loaded voltages measured 681 and 656 mV. Together with the 990 MHz CMP, these settings delivered 751.46 MH/s of pool-verified work at 188.99 W of total GPU board power.
+| card | settings | result |
+|---|---|---|
+| CMP 170HX 40 GB (Linux), hashrate | 1410 MHz core, 180 W power limit | 411.8 MH/s at 179 W |
+| CMP 170HX 40 GB (Linux), efficiency | 990 MHz core lock, stock power limit | 296.2 MH/s at 80 W |
+| RTX 3070 Ti | 1350 MHz core lock at 675 mV, memory 405 MHz | together with the RTX 3060 below and the 990 MHz CMP: 751.5 MH/s at 189 W |
+| RTX 3060 | 1320 MHz core lock at 650 mV, memory 405 MHz | |
+| Intel Arc B570 (Windows) | +300 MHz core offset | 81.9 MH/s at 101 W |
 
-For higher hashrate on that rig, the RTX 3070 Ti, CMP 170HX and RTX 3060 requested 1890/1410/2025 MHz core with power limits of 200/180/150 W. Both GeForces used 405 MHz memory. Their offsets reached +210 and +195 MHz respectively, in stages under load. Across four runs the sealed Linux build from `b277945a1` delivered 1,094.99 MH/s at 490.43 W.
-
-The Intel Battlemage Quantus kernel includes a fix for intermittently missed shares. The G21 kernel also uses shorter field arithmetic. A Windows Arc B570 averaged 81.94 MH/s of verified work at 100.76 W with a +300 MHz core offset.
-
-Quantus now prepares part of each new pool job on the CPU for Arc B570 and B580, GeForce RTX 30-series Ampere (SM86), and RTX 40-series Ada cards. The miner selects this path automatically. Its effect on accepted hashrate depends on how often the pool sends a new job. The bundled Battlemage and CUDA zero-sum kernels also retain valid share candidates that the previous target check could discard.
-
-On the desktop GeForce RTX 5060 Ti, RTX 5070 and RTX 5070 Ti, Quantus automatically uses a CUDA kernel with shorter carry chains in the twelve-element field sum. A separate local-pool comparison on doc-rig1’s RTX 5060 Ti explicitly selected each kernel and set 128-thread blocks and 32M nonces per batch at 2,872 MHz core and 810 MHz memory. The updated kernel delivered 342.7 MH/s at 136.1 W against the previous kernel’s 307.4 MH/s at 131.5 W. Both rates are based on verified shares.
-
-On an RTX 3060 Ti using one mining instance and one CUDA stream, Quantus reads the first 32 candidate nonces along with the result count. The host can verify small result sets as soon as that transfer completes. To test this mode on the card by itself, use `--set quantus.double_buffer=false`. This setting applies to the whole miner process.
-
-When you use `--duplicate-devices` with Quantus, each mining instance advances its own nonce range. This fixes duplicate shares that could occur when a CUDA launch searched more nonces than the host had reserved. On the tested Windows rig with an Arc B570, use one instance per GPU. The Intel display driver reset with additional instances active, including when only the GeForce cards had copies.
+With `--duplicate-devices`, use one instance per Intel Arc GPU: on a Windows rig
+with an Arc B570, more instances reset the Intel display driver.
 
 Two rules that hold everywhere: **cap power before you raise clocks** — an
 efficiency gain is usually a watt saved, not a megahertz added — and **change one
@@ -3137,9 +3024,9 @@ Addresses rather than numbers, because a card should keep its assignment if
 another is added or pulled. Normally a GPU is assigned to one algorithm; two entries of the
 same algorithm naming *different* devices are two groups.
 
-Compatible NVIDIA or AMD GPUs can share Pearl+C29 through a registered native dual
-route. AMD gfx1100/gfx1201 require at least 15 GiB usable VRAM. Other pairs and
-unsupported devices retain ordinary device assignment.
+Pearl and C29 can share one card on supported NVIDIA cards, and on AMD RX 7900
+and RX 9070 series cards with at least 15 GiB of usable VRAM. Other cards and
+other pairs of algorithms use ordinary device assignment.
 
 ### Pearl + C29 on MoneroOcean
 
@@ -3153,10 +3040,9 @@ both payouts. Keep it bare, with worker names in the passwords:
   --p2 stratum+tcp://gulf.moneroocean.stream:10128 --w2 4YOUR_MONERO_WALLET_HERE --worker2 "" --pass2 rig1-c29~c29
 ```
 
-The batch file uses `bzminer.exe` on one line. Allow several minutes for startup
-calibration. The shared route remains enabled only at or above 100% combined
-solo throughput; otherwise the GPU returns to ordinary assignment. No duplicate
-device or kernel-selection flags are needed. AMD has no registered shared route.
+The batch file uses `bzminer.exe` on one line. Allow several minutes for
+calibration at startup. A card keeps both only when that mines at least as much
+as one algorithm alone; otherwise it mines one. No extra flags are needed.
 The macOS example explains that C29 has no Apple GPU backend and exits.
 
 **HiveOS:** select `pearl` (or `pearlhash`) as the main hash algorithm. Use an
@@ -3689,6 +3575,8 @@ OC sweep (one GPU and one fixed algorithm):
                                 Explicit settings such as --oc-lock-memory-clock 810 stay fixed.
   --oc-sweep-seconds <s>        Length of one trial, warmup included (10..3600, default 90)
   --oc-sweep-mode <mode>        quick, normal (default), exhaustive
+  --oc-sweep-pearl-mode <mode>  x8 (boost off), k3 (boost on) or both (default: inherit)
+                                Applying requires a single mode.
   --oc-sweep-target <target>    auto (profit with prices, otherwise efficiency), profit,
                                 balanced, efficiency or hashrate
   --oc-sweep-max-temp <C>       GPU temperature limit (40..95, default 80)
@@ -3734,10 +3622,9 @@ OC sweep (one GPU and one fixed algorithm):
                                 --coin-price <price> and --coins-per-th <daily yield>
 
 Logging:
-  --internal-log          Also show DEVELOPER lines: kernel tile shapes, operand
-                          layouts, per-share prover timings. They are for whoever
-                          wrote the kernel, not whoever is running it, so they are
-                          off at every user level. This is also the only way to
+  --internal-log          Also show developer diagnostic lines. They are not needed
+                          to mine, so they are off at every user level. This is
+                          also the only way to
                           `trace`, which carries nothing else.
   --log-level <level>     network | debug | info (default) | warn | error
                           `network` shows the exact pool/stratum wire messages
@@ -3856,10 +3743,14 @@ Configuration:
                           top-level config.txt option (a string or a JSON array),
                           which is where a mining OS whose UI lacks the algorithm
                           wants it
-  --pearl-mode <k3|x8>    Pearl V3 on supported CUDA cards. The default k3 uses CPU
-                          planning. Choose x8 to skip K3 planning and save CPU time
-  --pearl-k3-bmult <n>    B slabs per K3 attempt (0 = automatic, 1..16 = explicit)
-  --pearl-cmp-k3 <0|1>   Experimental signed search on the 40 GiB CMP 170HX (default 0)
+  --pearl-mode <auto|k3|x8>  Pearl V3 boost: auto (default; boost only on the 40 GiB
+                          CMP 170HX), k3 (boost on) or x8 (boost off). Overrides
+                          boost saved in config unless --pearl-boost is also given.
+  --pearl-boost [indexes] Boost on all supported GPUs, or only the listed GPU
+                          indexes, e.g. --pearl-boost 0,2
+  --pearl-k3-bmult <n>    Boost plan size (0 = per card, 1..16 = fixed; larger
+                          saves CPU time on long jobs, uses more GPU memory)
+  --pearl-cmp-k3 <0|1>    Boost on the 40 GiB CMP 170HX (default 1)
   --cu-kernel [algo=]<f>  Override with an offline-compiled CUDA .cubin
   --cl-kernel [algo=]<f>  Override with an OpenCL .spv or native .bin
                           (source/PTX overrides are not accepted)
@@ -3886,9 +3777,10 @@ Settings (set in config.txt, or with --set <path>=<value>):
   backends.opencl            Enable the OpenCL compute backend, including legacy AMD GPUs with compatible kernels
   backends.metal             Enable the Metal compute backend
   backends.opencl_include_owned_devices Expose OpenCL devices normally owned by CUDA or Metal; disable the other backend to avoid mining a GPU twice
-  pearl.mode                 Pearl V3 on supported CUDA cards. The default k3 uses CPU planning. Choose x8 to skip K3 planning and reduce CPU use. Set with --pearl-mode
-  pearl.k3_bmult             Number of B slabs per K3 attempt. Use 0 for automatic selection or 1..16 to reuse each plan across that many slabs. Larger values use more GPU memory. Set with --pearl-k3-bmult
-  pearl.cmp_k3               Experimental signed search for the 40 GiB CMP 170HX in k3 mode. Use 1 to enable. Set with --pearl-cmp-k3
+  pearl.mode                 Pearl V3 boost on NVIDIA: auto (boost only on the 40 GiB CMP 170HX), k3 (boost on every supported card) or x8 (boost off). CLI --pearl-mode overrides boost saved in the config
+  pearl.boost                Boost on all supported GPUs with all, or only on the GPU indexes listed, e.g. 0,2. Empty follows pearl.mode (--pearl-boost [indexes])
+  pearl.k3_bmult             Boost plan size: 0 picks one per card, 1..16 sets it. Larger values save CPU time on long jobs and use more GPU memory (--pearl-k3-bmult)
+  pearl.cmp_k3               Boost on the 40 GiB CMP 170HX. Set to 0 to keep it off even with --pearl-boost (--pearl-cmp-k3)
   quantus.cuda_batch         CUDA hashes per launch; null selects the device default
   quantus.cuda_block         CUDA block size; null selects the kernel default
   quantus.cuda_affine        Custom CUDA kernel layout (0 generic, 1 affine, 2 prepared affine); use null for bundled images
@@ -4031,6 +3923,7 @@ Settings (set in config.txt, or with --set <path>=<value>):
   sweep.min_power            Lowest power limit to try in watts, 0 for automatic (half the highest) (--oc-sweep-limit-power <min>:<max> sets this and max_power)
   sweep.limits               Ranges the sweep stays inside, e.g. {"core_clock":{"min":1200,"max":1800},"core_voltage":{"min":750,"max":850}}. Knobs: core_clock, memory_clock, core_offset, memory_offset (MHz), core_voltage, voltage_offset, xbar_min_voltage (mV), xbar_ratio. Core clock, memory clock and core offset are searched anyway; the others are only searched when they have a range. On AMD the clocks are the card's highest clocks (--oc-sweep-limit-core-clock 1200:1800 and so on)
   sweep.mode                 Choose quick, normal or exhaustive (--oc-sweep-mode)
+  sweep.pearl_mode           Choose x8 (boost off), k3 (boost on) or both for a Pearl sweep. Empty inherits mining settings. Applying requires a single mode (--oc-sweep-pearl-mode)
   sweep.target               Choose auto, efficiency, hashrate, profit or balanced. Auto uses profit when prices are supplied and efficiency otherwise (--oc-sweep-target)
   sweep.output               Directory for reports and measurements (--oc-sweep-output)
   sweep.recalculate          Recalculate a saved sweep.json without mining. Omitted economics keep their recorded values (--oc-sweep-recalculate)
@@ -4142,12 +4035,14 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
     "opencl_include_owned_devices": false
   },
   "pearl": {
-    // Pearl V3 on supported CUDA cards. The default k3 uses CPU planning. Choose x8 to skip K3 planning and reduce CPU use. Set with --pearl-mode
-    "mode": "k3",
-    // Number of B slabs per K3 attempt. Use 0 for automatic selection or 1..16 to reuse each plan across that many slabs. Larger values use more GPU memory. Set with --pearl-k3-bmult
+    // Pearl V3 boost on NVIDIA: auto (boost only on the 40 GiB CMP 170HX), k3 (boost on every supported card) or x8 (boost off). CLI --pearl-mode overrides boost saved in the config
+    "mode": "auto",
+    // Boost on all supported GPUs with all, or only on the GPU indexes listed, e.g. 0,2. Empty follows pearl.mode (--pearl-boost [indexes])
+    "boost": "",
+    // Boost plan size: 0 picks one per card, 1..16 sets it. Larger values save CPU time on long jobs and use more GPU memory (--pearl-k3-bmult)
     "k3_bmult": 0,
-    // Experimental signed search for the 40 GiB CMP 170HX in k3 mode. Use 1 to enable. Set with --pearl-cmp-k3
-    "cmp_k3": 0
+    // Boost on the 40 GiB CMP 170HX. Set to 0 to keep it off even with --pearl-boost (--pearl-cmp-k3)
+    "cmp_k3": 1
   },
   "quantus": {
     // CUDA hashes per launch; null selects the device default
@@ -4452,6 +4347,8 @@ fresh install does not start hashing to a placeholder wallet. Put your wallet in
     "limits": {},
     // Choose quick, normal or exhaustive (--oc-sweep-mode)
     "mode": "normal",
+    // Choose x8 (boost off), k3 (boost on) or both for a Pearl sweep. Empty inherits mining settings. Applying requires a single mode (--oc-sweep-pearl-mode)
+    "pearl_mode": "",
     // Choose auto, efficiency, hashrate, profit or balanced. Auto uses profit when prices are supplied and efficiency otherwise (--oc-sweep-target)
     "target": "auto",
     // Directory for reports and measurements (--oc-sweep-output)
@@ -4533,9 +4430,9 @@ device found and the pool being tried. Start there, then:
 | Windows: some cards say `device allocation failed` while they show VRAM free | Windows reserves room in RAM + page file for all the GPU memory a miner allocates, so a rig with many cards and little RAM runs out of that before the cards run out of VRAM. Set a fixed page file (System → Advanced system settings → Performance → Advanced → Virtual memory) of at least the per-GPU figure the error line gives, times the number of cards. A fixed size works better than "system managed", which grows too late for startup |
 | which NVIDIA driver | a CUDA 12 driver is enough: R525 or newer, and R570 or newer for RTX 50 series. A CUDA 13 driver (R580 or newer) adds a few faster kernels — Pearl on the RTX 4090 and H100, Quantus on RTX 30 series and the RTX 4090 — and is required for datacenter Blackwell (B200, B300) and for LLM inference on RTX 50 series. On an older driver those cards mine with their standard kernel instead |
 | pool rejects shares | almost always the wallet — press `u` to see exactly what is being sent, and check it is an address for the coin you are mining |
-| Pearl pool rate trails the miner | Compare `poolhr` with `avghr` over the same run. Check for reconnects and shares waiting for a reply. A CUDA device needs one completed search to estimate interrupted work, so the rate may take longer to appear if jobs change rapidly at startup. |
-| Pearl shares arrive late after a job change | The RTX 3060 can stop obsolete work even when early submission is unavailable. It can send proofs during a search with queueing disabled. CUDA retries failed early proofs on the device and reuses smaller buffers when pinned memory is scarce. If the final result copy fails, bzminer reads the completed batch again. On Windows, RTX 30 series cards use a high-resolution timer when available to check for job changes. |
-| Pearl shares stay pending after a disconnect | Pending means the miner never received a verdict. Check that worker on the pool website. If uploads stall repeatedly, try a different pool region. On supported Windows and Linux connections, bzminer asks TCP to time out after 15 seconds of unacknowledged data. This does not limit the time a pool can spend verifying a delivered proof. |
+| Pearl pool rate trails the miner | Compare `poolhr` with `avghr` over the same run. Check for reconnects and shares waiting for a reply. The rate can take longer to appear when jobs change rapidly at startup. |
+| Pearl shares arrive late after a job change | bzminer drops outdated work as soon as a new job arrives. Late shares that persist usually point at a slow connection to the pool: try a closer pool region. |
+| Pearl shares stay pending after a disconnect | Pending means the miner never received a verdict. Check that worker on the pool website. If uploads stall repeatedly, try a different pool region. bzminer drops a connection that stops acknowledging data for 15 seconds; this does not limit the time a pool can spend verifying a delivered proof. |
 | overclock does nothing | on Linux these are privileged; run as root. The miner reports which knob the driver refused and why |
 | dashboard not reachable | check `http_address` is not `127.0.0.1` (the default `0.0.0.0` listens on every interface) and that the rig's firewall allows port 4014 |
 | warthog finds nothing | it needs both a GPU and the CPU; check neither is disabled |
