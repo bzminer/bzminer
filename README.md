@@ -138,17 +138,17 @@ docker run --rm -it --device /dev/dri --group-add render bzminer/bzminer ...
 Without those groups every `open()` is `EACCES` and the cards simply do not
 appear. A commented `docker-compose.yml` covering all three, plus what
 overclocking and the MSR profiles additionally need, is in
-`bzminer_v101.00_docker.tar.gz` below.
+`bzminer_v101.01_docker.tar.gz` below.
 
 ### Or build the image yourself
 
-`bzminer_v101.00_docker.tar.gz` is the same `Dockerfile`, entrypoint and
+`bzminer_v101.01_docker.tar.gz` is the same `Dockerfile`, entrypoint and
 compose file the published image is built from, plus a `build.sh` that assembles
 it from the Linux download:
 
 ```bash
-tar xzf bzminer_v101.00_docker.tar.gz && cd bzminer_v101.00_docker
-curl -LO .../bzminer_v101.00_linux.tar.gz
+tar xzf bzminer_v101.01_docker.tar.gz && cd bzminer_v101.01_docker
+curl -LO .../bzminer_v101.01_linux.tar.gz
 ./build.sh
 ```
 
@@ -158,7 +158,7 @@ air-gapped rig, a private registry, or your own Docker Hub namespace:
 
 ```bash
 docker login
-./build.sh --tag docker.io/<youruser>/bzminer:v101.00 --push
+./build.sh --tag docker.io/<youruser>/bzminer:v101.01 --push
 ```
 
 `BUILDING.md` inside that archive covers pinning ROCm, changing the base image,
@@ -430,6 +430,12 @@ Pools: `stratum+tcp://us.pearl.herominers.com:1200` ·
 `stratum+tcp://prl-us.kryptex.network:7048` ·
 `stratum+tcp://pearl-cpu-eu1.luckypool.io:3370`.
 
+Some Pearl pools let you set the share difficulty with `--pass`. Each pool has its
+own format and limits, so check its page: Kryptex and Peryn take `--pass d=4194304`,
+and AlphaPool takes `--pass "x;d=4194304"` (keep the quotes, because of the `;`). A
+pool ignores or adjusts a value outside its range. v101.00 and earlier did not send
+the Pearl password at all.
+
 Pearl also mines **solo** — point `-p` at your own node's RPC URL instead of a
 pool.
 
@@ -451,8 +457,9 @@ card, the overclock and your electricity price. An
 ./bzminer -a pearl -p ... -w ... --pearl-boost 1,3      # boost devices 1 and 3 only
 ```
 
-Use the indexes from the miner's device list. The CPU can occupy index 0 even
-with CPU mining disabled. To keep a boost selection, save it in `config.txt`, as a
+Use the numbers from the `device: [1] ...` lines printed at startup, not the `#`
+column of the status table, which can differ. The CPU can occupy index 0 even with
+CPU mining disabled. To keep a boost selection, save it in `config.txt`, as a
 list of indexes or `"all"`:
 
 ```json
@@ -469,7 +476,9 @@ Boost needs:
 - at least 7 GiB of VRAM on the card,
 - a Windows or Linux x64 rig with a CPU that has AVX2 and at least eight logical
   processors. bzminer leaves two of them free and shares the rest among the
-  boosted cards,
+  boosted cards, at least four each: two cards need 10 logical processors, four
+  need 18. With fewer, none of the RTX cards is boosted, so list only as many as the
+  CPU can feed (`--pearl-boost 1`),
 - Pearl mined on its own, not dual mining.
 
 A card mines in the standard mode while boost gets ready, and whenever there is
@@ -621,10 +630,10 @@ releases at the same settings. RTX 30 and 50 series cards gained too, at stock:
 | RTX 3060 (12 GB) | +3.4% | +3.4% |
 | RTX 5070 Ti | +5.6% | +8.4% |
 
-With an R570/R575 driver, RTX 50-series cards gain less: the same hashrate and
-about 4% more hashrate per watt. Other NVIDIA cards (RTX 20-series, A100, CMP
-cards, H100, B200) and dual mining are unchanged. bzminer picks the faster path
-by itself.
+With an R570/R575 driver, RTX 50-series cards gain about 4% more hashrate per
+watt at the same hashrate. BzMiner automatically selects device-specific CUDA
+kernels for single-algorithm NebHash mining on the RTX 2070 Max-Q and the
+40 GB CMP 170HX.
 
 The hashrate follows the network's current Kepler model, block by block: one RTX
 4090 at one setting did 1.72 GH/s on one model and 2.02 GH/s on the next.
@@ -763,6 +772,18 @@ always faster: each one wants 2 MB of cache, so past roughly *L3 size ÷ 2 MB* t
 compete — see [`--cpu_threads`](#how-much-of-the-cpu-mines). A CPU without AES
 instructions runs it roughly four times slower, and bzminer says so.
 
+On Linux the dataset can also sit on **1 GB pages**, which are slightly faster than
+2 MB ones. It needs three free, and the cache and threads still use 2 MB pages, so
+reserve both on the kernel command line:
+
+```
+hugepagesz=1G hugepages=3 hugepagesz=2M hugepages=160
+```
+
+Each `hugepages=` belongs to the `hugepagesz=` just before it; misspell that and the
+count is ignored. Leave `default_hugepagesz` alone. Pages a virtual machine is using
+are not free. If the dataset misses the 1 GB pages, a startup line says why.
+
 ### Zecnero — ZMR
 
 **CPU only.** `-a zmr`, `-a zecnero`, `-a rx/zecnero2`, `-a randomx/zecnero2`,
@@ -894,7 +915,7 @@ ASIC territory — it is there to be read and copied, not to earn.
 
 ### Updating on a mining OS
 
-Both scripts fetch **v101.00**, the version on this page, so they can be
+Both scripts fetch **v101.01**, the version on this page, so they can be
 pasted as they are. To move a rig to a later release, change the version at the
 top of the script.
 
@@ -903,7 +924,7 @@ miner launch"*. It downloads once; on every later launch the `if` sees the archi
 already in `/tmp` and exits immediately, so it costs nothing per restart.
 
 ```bash
-export version="v101.00"
+export version="v101.01"
 if [ -f "/tmp/bzminer_${version}_linux.tar.gz" ]; then
 exit 0
 else
@@ -918,7 +939,7 @@ replaces the binary in *every* bzminer folder it finds and whichever one your
 flight sheet points at gets the new build.
 
 ```bash
-version=v101.00
+version=v101.01
 cd /tmp && wget -q https://github.com/bzminer/bzminer/releases/download/${version}/bzminer_${version}_linux.tar.gz && tar -xf bzminer_${version}_linux.tar.gz || { echo "download failed"; exit 1; }
 miner stop
 n=0; for d in /hive/miners/bzminer/*/; do [ -d "$d" ] && cp -f "bzminer_${version}_linux/bzminer" "$d" && n=$((n+1)); done
@@ -1846,7 +1867,7 @@ setting beside each key that has one, and `h` again closes it.
 | `m` / `M` | memory clock offset, ±50 MHz |
 | `k` / `K` | memory clock lock, through the card's own steps |
 | `w` / `W` | board power cap, ±5% of the card's range |
-| `f` / `F` | fan, ±5% (takes the card off its fan curve) |
+| `f` / `F` | fan, ±5% (on a fan curve, its minimum; the card stays on its curve) |
 | `r` / `R` | fan curve aggressiveness, ±1 (the card stays on its curve) |
 
 **`u` is the one to know when a pool is crediting you nothing.** It prints every
@@ -2490,10 +2511,15 @@ While it mines, `r` / `R` moves the selected card's aggressiveness up or down
 by one; the card stays on its curve, and `oc <dev> fan=default` goes back to
 the startup setting.
 
-A fixed duty set live — from the console, the `f`/`F` keys or the dashboard —
-takes the card off its curve and holds that duty; it no longer creeps back to the
-curve a few seconds later. `oc <dev> fan=default` puts the startup curve back, and
-so does an algorithm switch or a restart.
+`f` / `F` moves the curve's **minimum** and leaves the automatic fan running. `f`
+sets it 5% above what the fan is doing now, so `t:55[60-90]` with the fan at 60%
+becomes `t:55[65-90]`; `F` lowers it by 5%. A fan that is above its minimum
+because the card is warm does not slow down on `F`. Raise the target temperature
+for that.
+
+A fixed duty set live — `oc <dev> fan=70` in the console, or the dashboard —
+takes the card off its curve and holds that duty. `oc <dev> fan=default` puts the
+startup setting back, and so does an algorithm switch or a restart.
 
 A card keeps a fan duty or a locked clock until something clears it, so a run that
 is **killed** rather than closed leaves them behind. `bzminer --oc-reset` on its
@@ -2561,7 +2587,7 @@ the one `n` (or the device page's `←`/`→`) is aimed at, marked `>` in the ta
 | `m` / `M` | memory clock **offset**, ±50 MHz |
 | `k` / `K` | memory clock **lock**, to the card's next / previous supported state |
 | `w` / `W` | board power cap, ±5% of the card's range |
-| `f` / `F` | fan duty, ±5% — takes the card off its fan curve until `oc <dev> fan=default` |
+| `f` / `F` | fan duty, ±5%. On a fan curve it moves the curve's minimum, and the card stays on its curve |
 | `r` / `R` | fan curve aggressiveness, ±1 (1 gentle … 10 aggressive) — the card stays on its curve |
 
 An offset and a lock are separate settings on the same domain, which is why each
@@ -4438,6 +4464,7 @@ device found and the pool being tried. Start there, then:
 | warthog finds nothing | it needs both a GPU and the CPU; check neither is disabled |
 | ergo skips a card | the ~2 GB table has to fit in VRAM alongside everything else on the card |
 | randomx or zecnero is slow | it wants 2080 MB plus 2 MB per thread and huge pages; the startup line says which it got, and a CPU without AES runs it much slower |
+| randomx says `dataset not on 1 GB pages` | the rest of the line says why. RandomX needs three free 1 GB pages; reserve them at boot as shown in the [RandomX section](#randomx--monero), and count any that a virtual machine uses. It costs very little: the dataset falls back to 2 MB pages |
 | randomx or zecnero caps at a different hashrate on every restart | it is not on huge pages. The startup line says so and why: on Windows grant "Lock pages in memory" (secpol.msc) to the account and log out and back in; on Linux run as root so bzminer can grow the hugepage pool, or reserve it first. Huge pages come from memory that fragments while the machine runs, so a rig that gets them sometimes and not others lands on a different figure each time and holds it |
 | a second algorithm is not mining | one process mines one algorithm — see [mining several at once](#mining-several-algorithms-at-once) |
 | a message about MSR tweaks | CPU register tuning is an *optional* speed-up, not a requirement — mining carries on without it. On Windows it needs PawnIO (`scripts/install-pawnio.bat`); being an administrator is not by itself enough. On Linux it needs the `msr` module and access to `/dev/cpu/*/msr`. Run with `--log-level debug` to see which register was refused |
